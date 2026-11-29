@@ -22,6 +22,9 @@ class DailyLogController extends ApiController
         private readonly DailyLogService $dailyLogService,
     ) {}
 
+    /**
+     * List daily logs. Site managers can list logs for their assigned construction sites regardless of daily log membership.
+     */
     public function index(GetDailyLogsRequest $request): JsonResponse
     {
         $dailyLogs = $this->dailyLogService->get(

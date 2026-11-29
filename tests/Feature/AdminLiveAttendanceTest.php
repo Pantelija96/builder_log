@@ -247,7 +247,16 @@ class AdminLiveAttendanceTest extends TestCase
 
         Sanctum::actingAs($creator);
         $expected = $this->getJson($history)->assertOk()->assertJsonCount(1, 'data')->json();
+        $dailyLogs = "/api/v1/daily-logs?date=2026-11-27&construction_site_id={$log->construction_site_id}";
+        $this->getJson($dailyLogs)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $log->id);
         Sanctum::actingAs($colleague);
+        $this->getJson($dailyLogs)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $log->id);
+        $this->getJson("/api/v1/daily-logs?date=2026-11-26&construction_site_id={$log->construction_site_id}")
+            ->assertOk()->assertJsonPath('data', []);
+        $this->getJson("/api/v1/daily-logs?date=2026-11-27&construction_site_id={$otherLog->construction_site_id}")
+            ->assertOk()->assertJsonPath('data', []);
+        $this->getJson('/api/v1/daily-logs?date=2026-11-27')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $log->id);
         $this->getJson($history)->assertOk()->assertExactJson($expected);
         $this->getJson($siteHistory)->assertOk()->assertExactJson($expected);
         $this->getJson("$history&construction_site_id={$otherLog->construction_site_id}")->assertOk()->assertJsonPath('data', []);

@@ -11,6 +11,7 @@ use App\Models\ConstructionSite;
 use App\Models\DailyLog;
 use App\Models\Worker;
 use App\QueryFilters\DailyLogFilter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class DailyLogService
@@ -37,7 +38,13 @@ class DailyLogService
     {
         return (new DailyLogFilter($data))
             ->apply(
-                DailyLog::query()->visibleTo($worker)
+                DailyLog::query()
+                    ->where('daily_logs.company_id', $worker->company_id)
+                    ->when($worker->isSiteManager(), fn (Builder $logs) => $logs->whereHas(
+                        'constructionSite',
+                        fn (Builder $sites) => $sites->where('construction_sites.company_id', $worker->company_id)
+                            ->whereHas('siteManagers', fn (Builder $managers) => $managers->whereKey($worker->id)),
+                    ))
                     ->with([
                         'company',
                         'constructionSite',
