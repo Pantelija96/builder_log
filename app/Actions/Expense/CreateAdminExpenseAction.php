@@ -11,11 +11,13 @@ use App\Models\ConstructionSite;
 use App\Models\Expense;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
+use App\Services\SiteTransactionNotificationService;
 
 class CreateAdminExpenseAction extends BaseAction
 {
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly SiteTransactionNotificationService $siteNotifications,
         private readonly UploadAttachmentsAction $uploadAttachmentsAction,
     ) {
     }
@@ -64,6 +66,8 @@ class CreateAdminExpenseAction extends BaseAction
                     subject: $expense,
                     event: LogEvent::EXPENSE_CREATED,
                 );
+
+                $this->siteNotifications->record($expense, $currentWorker, 'created');
 
                 return $expense;
             }

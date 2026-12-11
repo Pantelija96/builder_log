@@ -11,6 +11,7 @@ use App\Models\DeliveryNote;
 use App\Models\Supplier;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
+use App\Services\SiteTransactionNotificationService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
 
@@ -21,6 +22,7 @@ class UpdateDeliveryNoteAction extends BaseAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly SiteTransactionNotificationService $siteNotifications,
         private readonly SynchronizeAttachmentsAction $synchronizeAttachmentsAction,
     ) {
     }
@@ -69,6 +71,8 @@ class UpdateDeliveryNoteAction extends BaseAction
                 newValues: $deliveryNote->fresh()->getAttributes(),
                 reason: $reason,
             );
+
+            $this->siteNotifications->record($deliveryNote, $currentWorker, 'updated');
 
             return $deliveryNote->fresh([
                 'supplier',

@@ -10,6 +10,7 @@ use App\Models\DailyLog;
 use App\Models\Expense;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
+use App\Services\SiteTransactionNotificationService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
 
@@ -20,6 +21,7 @@ class UpdateExpenseAction extends BaseAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly SiteTransactionNotificationService $siteNotifications,
         private readonly SynchronizeAttachmentsAction $synchronizeAttachmentsAction,
     ) {
     }
@@ -62,6 +64,8 @@ class UpdateExpenseAction extends BaseAction
                 newValues: $expense->getAttributes(),
                 reason: $reason
             );
+
+            $this->siteNotifications->record($expense, $currentWorker, 'updated');
 
             return $expense->refresh();
         });

@@ -8,6 +8,7 @@ use App\Models\DailyLog;
 use App\Models\Expense;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
+use App\Services\SiteTransactionNotificationService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
 
@@ -18,6 +19,7 @@ class DeleteExpenseAction extends BaseAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly SiteTransactionNotificationService $siteNotifications,
     ) {
     }
 
@@ -45,6 +47,7 @@ class DeleteExpenseAction extends BaseAction
                 reason: $reason,
             );
 
+            $this->siteNotifications->record($expense, $currentWorker, 'deleted');
             $expense->delete();
         });
     }

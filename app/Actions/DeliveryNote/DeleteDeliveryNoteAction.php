@@ -8,6 +8,7 @@ use App\Models\DailyLog;
 use App\Models\DeliveryNote;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
+use App\Services\SiteTransactionNotificationService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
 
@@ -18,6 +19,7 @@ class DeleteDeliveryNoteAction extends BaseAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly SiteTransactionNotificationService $siteNotifications,
     ) {
     }
 
@@ -46,6 +48,7 @@ class DeleteDeliveryNoteAction extends BaseAction
                 reason: $reason,
             );
 
+            $this->siteNotifications->record($deliveryNote, $currentWorker, 'deleted');
             $deliveryNote->delete();
         });
     }

@@ -10,6 +10,7 @@ use App\Models\DailyLog;
 use App\Models\Expense;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
+use App\Services\SiteTransactionNotificationService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
 
@@ -20,6 +21,7 @@ class CreateExpenseAction extends BaseAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly SiteTransactionNotificationService $siteNotifications,
         private readonly UploadAttachmentsAction $uploadAttachmentsAction,
     ) {
     }
@@ -59,6 +61,8 @@ class CreateExpenseAction extends BaseAction
                 subject: $expense,
                 event: LogEvent::EXPENSE_CREATED,
             );
+
+            $this->siteNotifications->record($expense, $currentWorker, 'created');
 
             return $expense;
         });
