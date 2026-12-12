@@ -86,7 +86,7 @@ class AppServiceProvider extends ServiceProvider
             'Excavators' => ['ExcavatorLogController'],
             'Trucks' => ['TruckLogController'],
             'Expenses' => ['ExpenseController'],
-            'Financial Reports' => ['ConstructionFinancialSummaryController', 'FinancialSummaryController'],
+            'Financial Reports' => ['ConstructionFinancialSummaryController', 'FinancialSummaryController', 'SiteManagerFinancialStatementController'],
             'Worker Salaries' => ['WorkerSalaryController'],
             'Worker Payments' => ['WorkerPaymentController', 'WorkerAdvanceController'],
             'Cash Advances' => ['CashAdvanceController'],

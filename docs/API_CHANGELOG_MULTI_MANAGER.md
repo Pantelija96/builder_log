@@ -68,3 +68,10 @@ Pre-migration reference is `443f69a`. The client-facing inventory is in [API_CLI
 - Direct advances store before/after balances and newly incurred overpayment. Attendance advance changes store the latest snapshots and audit earlier values. A simultaneous earnings change is applied before measuring the cash delta. No-op synchronization produces no new financial history.
 - Worker-level locks protect balances and snapshots. Direct financial writers use a shared company lock before the worker lock to cooperate with the existing attendance and machine lock order.
 - `2026_12_12_020000_create_worker_advances_and_attendance_snapshots.php` creates the advance table and nullable attendance snapshots. Legacy sources can still be restored with an empty advance table and null historical snapshots. Rollback refuses to discard financial records or snapshot history.
+
+## BL-05 — Site manager financial statements
+
+- Added the read-only `GET /api/v1/site-manager-financial-statements`. Administrators see their company's managers. Site managers see their own statement.
+- Opening, closing and current balances use existing funding minus attributed expenses. Business-date bounds are inclusive, and current balance covers the entire history. Positive balances and overspend are summed separately.
+- The paginated transaction list uses existing funding and expense rows. Site and type filters affect the transaction list and its totals. Balances remain global. Worker advances attributed on attendance are informational and direct administrator advances do not affect the statement.
+- Existing write paths, API contracts and the database schema are unchanged.

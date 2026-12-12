@@ -25,6 +25,7 @@ use App\Http\Controllers\MachineAssignmentController;
 use App\Http\Controllers\NoteController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SiteManagerController;
+use App\Http\Controllers\SiteManagerFinancialStatementController;
 use App\Http\Controllers\SubcontractorLogController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TruckLogController;
@@ -257,6 +258,8 @@ Route::prefix('v1')->group(function () {
 
             });
 
+
+        Route::get('/site-manager-financial-statements', [SiteManagerFinancialStatementController::class, 'index']);
 
         Route::controller(FinancialSummaryController::class)
             ->prefix('financial-summary')
