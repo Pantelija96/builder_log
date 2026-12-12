@@ -10,6 +10,7 @@ use App\Http\Resources\WorkerSalarySummaryPresenter;
 use App\Models\Worker;
 use App\Services\WorkerSalaryService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
 
 class WorkerSalaryController extends ApiController
 {
@@ -24,6 +25,9 @@ class WorkerSalaryController extends ApiController
     ) {
         /** @var Worker $currentWorker */
         $currentWorker = $request->user();
+
+        abort_unless($worker->company_id === $currentWorker->company_id, 404);
+        Gate::forUser($currentWorker)->authorize('view-worker-finances', $worker->id);
 
         $data = GetWorkerAttendancesData::fromRequest(
             $request

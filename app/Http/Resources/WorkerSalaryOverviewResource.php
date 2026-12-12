@@ -20,6 +20,7 @@ class WorkerSalaryOverviewResource extends JsonResource
             'current_balance' => (string) $this->resource['financial']['current_balance'],
             'current_outstanding' => (string) $this->resource['financial']['current_outstanding'],
             'current_overpayment_amount' => (string) $this->resource['financial']['current_overpayment_amount'],
+            'historical_payment_overpayment_amount' => (string) $this->resource['financial']['historical_payment_overpayment_amount'],
 
             'worker_id' => $this->resource['worker_id'],
             'first_name' => $this->resource['first_name'],

@@ -2,14 +2,14 @@
 
 namespace App\Http\Requests\CashAdvance;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class UpdateCashAdvanceRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return Gate::forUser($this->user())->allows('write-finances');
     }
 
     public function rules(): array

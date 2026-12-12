@@ -11,12 +11,14 @@ use App\Models\TruckLog;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class GetWorkerWorkHistoryAction
 {
     public function execute(Worker $worker, GetWorkerWorkHistoryData $data, Worker $currentWorker): WorkerWorkHistoryData
     {
         abort_unless($worker->company_id === $currentWorker->company_id, 404);
+        Gate::forUser($currentWorker)->authorize('view-worker-finances', $worker->id);
 
         [$type, $history] = match ($worker->role) {
 

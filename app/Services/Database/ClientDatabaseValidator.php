@@ -74,9 +74,11 @@ class ClientDatabaseValidator
             if (! isset($schema['worker_advances'])) {
                 unset($expected['worker_advances']);
             }
-            foreach (['balance_before', 'balance_after', 'overpayment_amount'] as $column) {
-                if (! isset($schema['worker_attendances']['columns'][$column])) {
-                    unset($expected['worker_attendances']['columns'][$column]);
+            foreach (['worker_attendances', 'worker_payments'] as $table) {
+                foreach (['balance_before', 'balance_after', 'overpayment_amount'] as $column) {
+                    if (! isset($schema[$table]['columns'][$column])) {
+                        unset($expected[$table]['columns'][$column]);
+                    }
                 }
             }
             foreach (['excavator_logs', 'worker_attendances'] as $table) {

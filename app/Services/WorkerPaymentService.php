@@ -10,6 +10,7 @@ use App\Models\Worker;
 use App\Models\WorkerPayment;
 use App\QueryFilters\WorkerPaymentFilter;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class WorkerPaymentService
 {
@@ -22,6 +23,7 @@ class WorkerPaymentService
     public function get(GetWorkerPaymentsData $data, Worker $currentWorker,): Collection {
         $query = WorkerPayment::query()
             ->where('company_id', $currentWorker->company_id)
+            ->when(Gate::forUser($currentWorker)->denies('view-management-finances'), fn ($query) => $query->where('worker_id', $currentWorker->id))
             ->with([
                 'worker',
                 'creator',
@@ -48,6 +50,7 @@ class WorkerPaymentService
         return WorkerPayment::query()
             ->whereKey($id)
             ->where('company_id', $currentWorker->company_id)
+            ->when(Gate::forUser($currentWorker)->denies('view-management-finances'), fn ($query) => $query->where('worker_id', $currentWorker->id))
             ->with([
                 'worker',
                 'creator',

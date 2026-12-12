@@ -33,7 +33,6 @@ class SiteTransactionNotificationsTest extends TestCase
 
     public function test_all_mutations_notify_only_eligible_recipients_and_keep_existing_contracts(): void
     {
-        config(['notifications.site_transactions_enabled' => true]);
         $this->mock(WorkerPushNotificationService::class, fn (MockInterface $mock) => $mock->shouldReceive('send')->times(14));
 
         $log = DailyLog::factory()->create();

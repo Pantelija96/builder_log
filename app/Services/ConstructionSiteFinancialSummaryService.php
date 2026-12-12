@@ -7,6 +7,7 @@ use App\Models\ConstructionSite;
 use App\Models\Expense;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
+use Illuminate\Support\Facades\Gate;
 
 class ConstructionSiteFinancialSummaryService
 {
@@ -17,11 +18,11 @@ class ConstructionSiteFinancialSummaryService
     ): array {
 
         abort_unless($constructionSite->company_id === $worker->company_id, 404);
+        Gate::forUser($worker)->authorize('view-site-finances', $constructionSite);
 
         $expenses = Expense::query()
             ->where('construction_site_id', $constructionSite->id)
             ->where('company_id', $worker->company_id)
-            ->when($worker->isSiteManager(), fn ($query) => $query->whereHas('dailyLog', fn ($logs) => $logs->visibleTo($worker)))
             ->whereBetween(
                 'date',
                 [
@@ -41,7 +42,6 @@ class ConstructionSiteFinancialSummaryService
 
         $cashAdvances = WorkerAttendance::query()
             ->where('company_id', $worker->company_id)
-            ->when($worker->isSiteManager(), fn ($query) => $query->whereHas('dailyLog', fn ($logs) => $logs->visibleTo($worker)))
             ->where(
                 'construction_site_id',
                 $constructionSite->id,

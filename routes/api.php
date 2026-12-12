@@ -6,7 +6,6 @@ use App\Http\Controllers\Api\ConstructionSiteController;
 //use App\Http\Controllers\Api\MachineGetController;
 use App\Http\Controllers\ConstructionFinancialSummaryController;
 use App\Http\Controllers\PushNotificationController;
-use App\Http\Controllers\WorkerAdvanceController;
 use App\Http\Controllers\WorkerPaymentController;
 use \App\Http\Controllers\MachineController;
 use App\Http\Controllers\Api\SubcontractorController;
@@ -352,11 +351,6 @@ Route::prefix('v1')->group(function () {
                 Route::patch('/{subcontractor}', 'update');
                 Route::delete('/{subcontractor}', 'destroy');
             });
-
-        Route::controller(WorkerAdvanceController::class)->prefix('worker-advances')->group(function () {
-            Route::get('/', 'index');
-            Route::post('/', 'store');
-        });
 
         Route::controller(WorkerPaymentController::class)
             ->prefix('worker-payments')

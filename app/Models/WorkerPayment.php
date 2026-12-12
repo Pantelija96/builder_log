@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class WorkerPayment extends Model
 {
     use HasFactory;
-    use SoftDeletes;
     use Loggable;
+    use SoftDeletes;
 
     protected $fillable = [
         'company_id',
@@ -21,12 +21,18 @@ class WorkerPayment extends Model
         'date',
         'note',
         'created_by',
+        'balance_before',
+        'balance_after',
+        'overpayment_amount',
     ];
 
     protected function casts(): array
     {
         return [
             'amount' => 'decimal:2',
+            'balance_before' => 'decimal:2',
+            'balance_after' => 'decimal:2',
+            'overpayment_amount' => 'decimal:2',
             'date' => 'date',
         ];
     }

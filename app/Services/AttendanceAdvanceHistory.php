@@ -23,7 +23,7 @@ class AttendanceAdvanceHistory
         }
 
         $after = $this->salary->lockedTotals($worker, freshRows: true)['balance'];
-        $snapshot = $this->salary->advanceSnapshot($after + $delta, $after);
+        $snapshot = $this->salary->balanceSnapshot($after + $delta, $after);
         $attendance->forceFill($snapshot)->save();
         $this->logging->audit($actor, $attendance, LogEvent::ATTENDANCE_ADVANCE_CHANGED, $oldValues);
     }

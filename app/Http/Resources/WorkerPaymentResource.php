@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\WorkerPayment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \App\Models\WorkerPayment
+ * @mixin WorkerPayment
  */
 class WorkerPaymentResource extends JsonResource
 {
@@ -19,6 +20,9 @@ class WorkerPaymentResource extends JsonResource
             'worker_id' => $this->worker_id,
 
             'amount' => $this->amount,
+            'balance_before' => $this->balance_before,
+            'balance_after' => $this->balance_after,
+            'overpayment_amount' => $this->overpayment_amount,
 
             'date' => $this->date?->toDateString(),
 

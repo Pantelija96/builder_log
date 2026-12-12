@@ -17,6 +17,7 @@ use App\Models\Worker;
 use App\QueryFilters\ExpenseFilter;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class ExpenseService
 {
@@ -77,6 +78,8 @@ class ExpenseService
 
     public function get(DailyLog $dailyLog, GetExpensesData $data, Worker $worker): Collection
     {
+        Gate::forUser($worker)->authorize('view-management-finances');
+
         $this->ensureCanRead($dailyLog, $worker);
 
         return (new ExpenseFilter($data))
@@ -86,6 +89,8 @@ class ExpenseService
 
     public function getAll(GetExpensesData $data, Worker $worker): Collection
     {
+        Gate::forUser($worker)->authorize('view-management-finances');
+
         return (new ExpenseFilter($data))
             ->apply($this->queryAll()->where('company_id', $worker->company_id)
                 ->when(! $worker->isAdmin(), fn ($query) => $query->whereHas('dailyLog', fn ($logs) => $logs->visibleTo($worker))))
@@ -117,6 +122,8 @@ class ExpenseService
 
     public function getHistory(DailyLog $dailyLog, GetExpensesData $data, Worker $worker): Collection
     {
+        Gate::forUser($worker)->authorize('view-management-finances');
+
         $this->ensureCanRead($dailyLog, $worker);
 
         $query = $this->queryAll()

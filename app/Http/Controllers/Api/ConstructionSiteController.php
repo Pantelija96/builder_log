@@ -27,6 +27,7 @@ use Carbon\Carbon;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class ConstructionSiteController extends ApiController
 {
@@ -92,9 +93,8 @@ class ConstructionSiteController extends ApiController
         /** @var Worker $worker */
         $worker = auth()->user();
 
-        if ($worker->company_id !== $constructionSite->company_id) {
-            abort(404);
-        }
+        abort_unless($worker->company_id === $constructionSite->company_id, 404);
+        Gate::forUser($worker)->authorize('view-site-finances', $constructionSite);
 
         return $this->success(
             $this->statisticsService->get(

@@ -106,7 +106,8 @@ class ConstructionFinancialSummaryService
             ->whereBetween('date', [$dateFrom, $dateTo])
             ->selectRaw('
                 COUNT(*) as payments_count,
-                COALESCE(SUM(amount), 0) as payments
+                COALESCE(SUM(amount), 0) as payments,
+                COALESCE(SUM(overpayment_amount), 0) as payment_overpayments
             ')
             ->first();
 
@@ -265,7 +266,8 @@ class ConstructionFinancialSummaryService
             ->selectRaw('
                 date,
                 COUNT(id) as payments_count,
-                COALESCE(SUM(amount), 0) as payments
+                COALESCE(SUM(amount), 0) as payments,
+                COALESCE(SUM(overpayment_amount), 0) as payment_overpayments
             ')
             ->get()
             ->keyBy(
@@ -525,6 +527,7 @@ class ConstructionFinancialSummaryService
 
                     'worker_payments' => [
                         'amount' => (float) ($payment?->payments ?? 0),
+                        'overpayment_amount' => WorkerMoney::decimal(WorkerMoney::cents($payment?->payment_overpayments)),
 
                         'count' => (int) ($payment?->payments_count ?? 0),
                     ],
@@ -600,6 +603,7 @@ class ConstructionFinancialSummaryService
 
                 'worker_payments' => [
                     'amount' => (float) ($paymentSummary?->payments ?? 0),
+                    'overpayment_amount' => WorkerMoney::decimal(WorkerMoney::cents($paymentSummary?->payment_overpayments)),
 
                     'count' => (int) ($paymentSummary?->payments_count ?? 0),
                 ],

@@ -146,7 +146,7 @@ class WorkerSalaryService
         return $this->financialWindow($worker, lock: $freshRows)['current'];
     }
 
-    public function advanceSnapshot(int $before, int $after): array
+    public function balanceSnapshot(int $before, int $after): array
     {
         return [
             'balance_before' => WorkerMoney::decimal($before),
@@ -158,8 +158,9 @@ class WorkerSalaryService
     public function financialWindow(Worker $worker, ?string $from = null, ?string $to = null, bool $lock = false): array
     {
         $empty = ['balance' => 0, 'earned' => 0, 'advances' => 0, 'attendance_advances' => 0,
-            'admin_advances' => 0, 'payments' => 0, 'missing_rate' => false];
+            'admin_advances' => 0, 'payments' => 0, 'payment_overpayments' => 0, 'missing_rate' => false];
         $window = ['current' => $empty, 'period' => $empty, 'opening' => $empty];
+        // Historical standalone advances remain a separate debit until a verified transfer is approved.
         foreach ([WorkerAttendance::class, WorkerAdvance::class, WorkerPayment::class] as $model) {
             $query = $model::query()->where('company_id', $worker->company_id)->where('worker_id', $worker->id);
             if ($lock) {
@@ -182,12 +183,14 @@ class WorkerSalaryService
                 $attendanceAdvance = $row instanceof WorkerAttendance ? WorkerMoney::cents($row->advance_payment) : 0;
                 $adminAdvance = $row instanceof WorkerAdvance ? WorkerMoney::cents($row->amount) : 0;
                 $payment = $row instanceof WorkerPayment ? WorkerMoney::cents($row->amount) : 0;
+                $paymentOverpayment = $row instanceof WorkerPayment ? WorkerMoney::cents($row->overpayment_amount) : 0;
                 foreach ($parts as $part) {
                     $window[$part]['earned'] += $earned ?? 0;
                     $window[$part]['attendance_advances'] += $attendanceAdvance;
                     $window[$part]['admin_advances'] += $adminAdvance;
                     $window[$part]['advances'] += $attendanceAdvance + $adminAdvance;
                     $window[$part]['payments'] += $payment;
+                    $window[$part]['payment_overpayments'] += $paymentOverpayment;
                     $window[$part]['balance'] += ($earned ?? 0) - $attendanceAdvance - $adminAdvance - $payment;
                     $window[$part]['missing_rate'] = $window[$part]['missing_rate'] || ($row instanceof WorkerAttendance && $row->hourly_rate === null);
                 }
@@ -233,6 +236,7 @@ class WorkerSalaryService
             'current_balance' => WorkerMoney::decimal($current),
             'current_outstanding' => WorkerMoney::decimal(max(0, $current)),
             'current_overpayment_amount' => WorkerMoney::decimal(max(0, -$current)),
+            'historical_payment_overpayment_amount' => WorkerMoney::decimal($window['current']['payment_overpayments']),
         ];
     }
 

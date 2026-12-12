@@ -11,6 +11,7 @@ use App\Models\WorkerAttendance;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class FinancialSummaryService
 {
@@ -23,11 +24,14 @@ class FinancialSummaryService
         );
     }
 
-    public function summaryForAllSiteManagers(Worker $actor): Collection
+    public function summariesVisibleTo(Worker $actor): Collection
     {
+        Gate::forUser($actor)->authorize('view-management-finances');
+
         return Worker::query()
             ->where('company_id', $actor->company_id)
             ->siteManagers()
+            ->when($actor->isSiteManager(), fn ($query) => $query->whereKey($actor->id))
             ->get()
             ->map(fn (Worker $worker) => $this->calculateSummary(
                 $worker

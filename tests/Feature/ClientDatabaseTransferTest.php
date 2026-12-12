@@ -85,6 +85,9 @@ class ClientDatabaseTransferTest extends TestCase
         $this->source->exec("ALTER TABLE workers DROP COLUMN display_order;
             ALTER TABLE excavator_logs DROP COLUMN manager_finish_confirmed;
             DROP TABLE worker_advances;
+            ALTER TABLE worker_payments DROP COLUMN balance_before, DROP COLUMN balance_after, DROP COLUMN overpayment_amount;
+            INSERT INTO worker_payments (id,company_id,worker_id,created_by,amount,date,note)
+                VALUES (22,91,101,101,123.45,'2026-10-12','Old payment');
             ALTER TABLE worker_attendances DROP COLUMN manager_finish_confirmed,
                 DROP COLUMN balance_before, DROP COLUMN balance_after, DROP COLUMN overpayment_amount;
             INSERT INTO worker_attendances
@@ -115,14 +118,21 @@ class ClientDatabaseTransferTest extends TestCase
         self::assertSame(['2026-10-12 12:30:00', null], $this->target->query('SELECT finished_at,manager_finish_confirmed FROM worker_attendances WHERE id=31')->fetch(PDO::FETCH_NUM));
         self::assertSame([null, null, null], $this->target->query('SELECT balance_before,balance_after,overpayment_amount FROM worker_attendances WHERE id=31')->fetch(PDO::FETCH_NUM));
         self::assertSame('0', $this->target->query('SELECT COUNT(*) FROM worker_advances')->fetchColumn());
+        self::assertSame(['123.45', 'Old payment', null, null, null], $this->target->query(
+            'SELECT amount,note,balance_before,balance_after,overpayment_amount FROM worker_payments WHERE id=22'
+        )->fetch(PDO::FETCH_NUM));
         self::assertSame('101', $this->source->query('SELECT site_manager_id FROM daily_logs')->fetchColumn());
     }
 
-    public function test_new_advance_and_snapshots_survive_export_and_restore(): void
+    public function test_legacy_advance_and_new_payment_snapshots_survive_export_and_restore(): void
     {
         $this->source->exec("INSERT INTO worker_advances
             (id,company_id,worker_id,created_by,amount,date,balance_before,balance_after,overpayment_amount)
             VALUES (71,91,101,101,5000.19,'2026-10-12',1000.01,-4000.18,4000.18);
+            INSERT INTO audit_logs (id,company_id,actor_id,event,auditable_type,auditable_id)
+              VALUES (90,91,101,'worker_advance.created','worker_advance',71);
+            INSERT INTO worker_payments (id,company_id,worker_id,created_by,amount,date,note,balance_before,balance_after,overpayment_amount)
+              VALUES (75,91,101,101,500.25,'2026-10-12','Salary',-4000.18,-4500.43,500.25);
             INSERT INTO worker_attendances
               (id,company_id,daily_log_id,worker_id,site_manager_id,construction_site_id,created_by,date,started_at,
                advance_payment,balance_before,balance_after,overpayment_amount)
@@ -132,6 +142,10 @@ class ClientDatabaseTransferTest extends TestCase
         self::assertSame(0, $this->restore($id), $this->restoreOutput);
         self::assertSame(['71', '5000.19', '1000.01', '-4000.18', '4000.18'],
             $this->target->query('SELECT id,amount,balance_before,balance_after,overpayment_amount FROM worker_advances')->fetch(PDO::FETCH_NUM));
+        self::assertSame(['75', '500.25', 'Salary', '-4000.18', '-4500.43', '500.25'], $this->target->query(
+            'SELECT id,amount,note,balance_before,balance_after,overpayment_amount FROM worker_payments'
+        )->fetch(PDO::FETCH_NUM));
+        self::assertSame('71', $this->target->query("SELECT auditable_id FROM audit_logs WHERE auditable_type='worker_advance'")->fetchColumn());
         self::assertSame(['31', '10.00', '0.00', '-10.00', '10.00'],
             $this->target->query('SELECT id,advance_payment,balance_before,balance_after,overpayment_amount FROM worker_attendances')->fetch(PDO::FETCH_NUM));
     }

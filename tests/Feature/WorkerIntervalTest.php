@@ -180,6 +180,7 @@ class WorkerIntervalTest extends TestCase
             ->assertJsonPath('data.advances', number_format(count($periods) * 5, 2, '.', ''));
 
         if ($hours === 9) {
+            Sanctum::actingAs(Worker::factory()->for($manager->company)->admin()->create());
             $range = '?date_from=2026-11-23&date_to=2026-11-25';
             $data = $this->getJson('/api/v1/admin/construction-financial-summary'.$range)->assertOk()
                 ->assertJsonPath('data.summary.worker_salaries.worked_hours', 9)->json('data');

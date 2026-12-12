@@ -12,6 +12,7 @@ use App\Models\CashAdvance;
 use App\Models\Worker;
 use App\QueryFilters\CashAdvanceFilter;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class CashAdvanceService
 {
@@ -37,8 +38,11 @@ class CashAdvanceService
 
     public function get(GetCashAdvancesData $data, Worker $worker): Collection
     {
+        Gate::forUser($worker)->authorize('view-management-finances');
+
         return (new CashAdvanceFilter($data))
             ->apply($this->query($worker)->where('company_id', $worker->company_id)
+                ->when($worker->isSiteManager(), fn ($query) => $query->where('site_manager_id', $worker->id))
                 ->whereHas('siteManager', fn ($manager) => $manager->withTrashed()->where('company_id', $worker->company_id)))
             ->offset($data->list->offset)
             ->limit($data->list->limit)

@@ -17,8 +17,9 @@ class GetSiteManagerOverallAction
     {
         abort_unless(Worker::query()->where('company_id', $worker->company_id)->siteManagers()->whereKey($siteManagerId)->exists(), 404);
 
+        abort_unless($worker->isAdmin() || ($worker->isSiteManager() && $worker->id === $siteManagerId), 403);
+
         $expenses = Expense::query()
-            ->when($worker->isSiteManager(), fn ($query) => $query->whereHas('dailyLog', fn ($logs) => $logs->visibleTo($worker)))
             ->where('site_manager_id', $siteManagerId)
             ->where('company_id', $worker->company_id)
             ->when(
@@ -40,7 +41,6 @@ class GetSiteManagerOverallAction
             ->get();
 
         $workerAttendances = WorkerAttendance::query()
-            ->when($worker->isSiteManager(), fn ($query) => $query->whereHas('dailyLog', fn ($logs) => $logs->visibleTo($worker)))
             ->where('site_manager_id', $siteManagerId)
             ->where('company_id', $worker->company_id)
             ->when(

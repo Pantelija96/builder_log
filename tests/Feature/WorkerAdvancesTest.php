@@ -8,6 +8,8 @@ use App\Models\AuditLog;
 use App\Models\DailyLog;
 use App\Models\Machine;
 use App\Models\Worker;
+use App\Models\WorkerAdvance;
+use App\Models\WorkerPayment;
 use App\Services\WorkerPushNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -19,7 +21,7 @@ class WorkerAdvancesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const ADVANCES = '/api/v1/worker-advances';
+    private const PAYMENTS = '/api/v1/worker-payments';
 
     private Worker $admin;
 
@@ -35,50 +37,42 @@ class WorkerAdvancesTest extends TestCase
         $this->mock(WorkerPushNotificationService::class)->shouldReceive('send')->zeroOrMoreTimes();
     }
 
-    public function test_advance_has_server_attribution_and_is_visible_only_within_authorized_scope(): void
+    public function test_manual_payments_at_zero_and_negative_balances_have_server_snapshots_without_attendance(): void
     {
-        $this->postJson(self::ADVANCES, $this->advance(0))->assertUnauthorized();
+        $this->postJson(self::PAYMENTS, $this->payment(1))->assertUnauthorized();
         Sanctum::actingAs($this->admin);
         $this->worker->update(['hourly_rate' => null]);
         $foreign = Worker::factory()->create();
-        $this->postJson(self::ADVANCES, $this->advance(100) + ['note' => 'Akontacija'])
-            ->assertCreated()->assertJsonPath('data.balance_before', '0.00')
-            ->assertJsonPath('data.balance_after', '-100.00')
-            ->assertJsonPath('data.overpayment_amount', '100.00');
-        $this->postJson(self::ADVANCES, $this->advance('0.01') + [
+        $this->postJson(self::PAYMENTS, $this->payment(5000) + [
             'company_id' => $foreign->company_id, 'created_by' => $foreign->id, 'balance_before' => 99,
-        ])->assertCreated()->assertJsonPath('data.balance_before', '-100.00')
-            ->assertJsonPath('data.balance_after', '-100.01')->assertJsonPath('data.overpayment_amount', '0.01')
-            ->assertJsonPath('data.created_by', $this->admin->id)->assertJsonPath('data.company_id', $this->admin->company_id);
-        $this->assertDatabaseCount('worker_attendances', 0);
-        $this->assertDatabaseCount('worker_payments', 0);
-        $this->assertDatabaseCount('cash_advances', 0);
-        $this->assertDatabaseHas('audit_logs', ['event' => LogEvent::WORKER_ADVANCE_CREATED->value, 'auditable_type' => 'worker_advance']);
-        $this->assertDatabaseHas('activity_logs', ['event' => LogEvent::WORKER_ADVANCE_CREATED->value, 'subject_type' => 'worker_advance']);
-        foreach ([0, -1, '0.001'] as $bad) {
-            $this->postJson(self::ADVANCES, $this->advance($bad))->assertUnprocessable();
+        ])->assertCreated()->assertJsonPath('data.balance_before', '0.00')
+            ->assertJsonPath('data.balance_after', '-5000.00')->assertJsonPath('data.overpayment_amount', '5000.00')
+            ->assertJsonPath('data.creator.id', $this->admin->id)
+            ->assertJsonPath('data.company_id', $this->admin->company_id);
+        $this->postJson(self::PAYMENTS, $this->payment('3000.01'))->assertCreated()
+            ->assertJsonPath('data.balance_before', '-5000.00')->assertJsonPath('data.balance_after', '-8000.01')
+            ->assertJsonPath('data.overpayment_amount', '3000.01');
+        foreach ([0, -1] as $bad) {
+            $this->postJson(self::PAYMENTS, $this->payment($bad))->assertUnprocessable();
         }
-        $this->postJson(self::ADVANCES, array_replace($this->advance(1), ['date' => 'invalid']))->assertUnprocessable();
-        $this->postJson(self::ADVANCES, array_replace($this->advance(1), ['worker_id' => $foreign->id]))->assertNotFound();
-
-        $this->getJson(self::ADVANCES.'?limit=1&offset=1&sort=amount&direction=asc')->assertOk()
-            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.amount', '100.00');
-        Sanctum::actingAs($this->worker);
-        $this->postJson(self::ADVANCES, $this->advance(1))->assertForbidden();
-        $this->getJson(self::ADVANCES)->assertOk()->assertJsonCount(2, 'data');
-        $this->getJson(self::ADVANCES.'?worker_id='.$foreign->id)->assertForbidden();
-        Sanctum::actingAs($foreign);
-        $this->getJson(self::ADVANCES)->assertOk()->assertJsonCount(0, 'data');
-        Sanctum::actingAs(Worker::factory()->for($this->admin->company)->admin()->create(['is_active' => false]));
-        $this->postJson(self::ADVANCES, $this->advance(1))->assertForbidden();
+        foreach (['0.001', '10000000000.00'] as $bad) {
+            $this->postJson(self::PAYMENTS, $this->payment($bad))->assertServerError();
+        }
+        $this->postJson(self::PAYMENTS, array_replace($this->payment(1), ['date' => 'invalid']))->assertUnprocessable();
+        $this->postJson(self::PAYMENTS, array_replace($this->payment(1), ['worker_id' => $foreign->id]))
+            ->assertServerError()->assertJsonPath('message', 'Worker not found.');
+        $this->getJson('/api/v1/worker-advances')->assertNotFound();
+        $this->postJson('/api/v1/worker-advances', $this->payment(1))->assertNotFound();
+        $this->assertDatabaseCount('worker_payments', 2);
+        $this->assertDatabaseCount('worker_advances', 0);
+        $this->assertDatabaseCount('worker_attendances', 0);
     }
 
-    public function test_negative_balance_carries_forward_and_payments_are_limited_to_current_positive_outstanding(): void
+    public function test_signed_balance_carries_forward_and_payout_only_settles_positive_claim(): void
     {
         Sanctum::actingAs($this->admin);
-        $this->postJson(self::ADVANCES, $this->advance(8000, '2026-09-12'))->assertCreated()
-            ->assertJsonPath('data.overpayment_amount', '8000.00');
-        $this->postJson('/api/v1/worker-payments', $this->advance(1))->assertServerError();
+        $payment = $this->postJson(self::PAYMENTS, $this->payment(8000, '2026-09-12'))->assertCreated()
+            ->assertJsonPath('data.overpayment_amount', '8000.00')->json('data.id');
         $this->getJson($this->payoutUrl())->assertServerError();
 
         $this->attendance('2026-10-12', '14:00', 0);
@@ -87,38 +81,65 @@ class WorkerAdvancesTest extends TestCase
         $this->getJson($this->salaryUrl().'?date_from=2026-10-01&date_to=2026-10-31')->assertOk()
             ->assertJsonPath('data.opening_balance', '-8000.00')->assertJsonPath('data.earned_in_period', '6000.00')
             ->assertJsonPath('data.outstanding', '6000.00')->assertJsonPath('data.closing_balance', '-2000.00')
-            ->assertJsonPath('data.balance', '5000.00')->assertJsonPath('data.current_outstanding', '5000.00');
+            ->assertJsonPath('data.balance', '5000.00')->assertJsonPath('data.current_outstanding', '5000.00')
+            ->assertJsonPath('data.current_overpayment_amount', '0.00')
+            ->assertJsonPath('data.historical_payment_overpayment_amount', '8000.00');
         $this->getJson('/api/v1/admin/worker-salaries?date_from=2026-09-01&date_to=2026-09-30')->assertOk()
             ->assertJsonPath('data.workers.0.worker_id', $this->worker->id)
             ->assertJsonPath('data.workers.0.closing_balance', '-8000.00');
-        $this->postJson('/api/v1/worker-payments', $this->advance('5000.01'))->assertServerError();
-        $this->postJson('/api/v1/worker-payments', $this->advance('1000.01'))->assertSuccessful();
-        $this->getJson($this->payoutUrl())->assertSuccessful()->assertJsonPath('data.amount', '3999.99');
+        $this->getJson($this->payoutUrl())->assertCreated()->assertJsonPath('data.amount', '5000.00')
+            ->assertJsonPath('data.balance_before', '5000.00')->assertJsonPath('data.balance_after', '0.00')
+            ->assertJsonPath('data.overpayment_amount', '0.00');
         $this->getJson($this->payoutUrl())->assertServerError();
         $this->getJson($this->salaryUrl())->assertOk()->assertJsonPath('data.balance', '0.00')->assertJsonPath('data.can_pay', false);
-        $this->getJson(self::ADVANCES)->assertOk()->assertJsonPath('data.0.overpayment_amount', '8000.00');
+        $this->getJson(self::PAYMENTS.'/'.$payment)->assertOk()->assertJsonPath('data.overpayment_amount', '8000.00');
         $this->assertDatabaseCount('worker_payments', 2);
     }
 
-    public function test_advance_can_reduce_positive_salary_or_exceed_it_and_missing_rates_still_block_payment(): void
+    public function test_administrator_may_exceed_claim_and_missing_rate_does_not_expand_other_roles(): void
     {
-        $this->attendance('2026-12-12', '18:00', 0);
+        [$log] = $this->attendance('2026-12-12', '18:00', 0);
+        $manager = $log->siteManagers()->sole();
+        $this->postJson(self::PAYMENTS, $this->payment(10001))->assertForbidden();
         Sanctum::actingAs($this->admin);
-        $this->postJson(self::ADVANCES, $this->advance(5000))->assertCreated()
+        $this->postJson(self::PAYMENTS, $this->payment(5000))->assertCreated()
             ->assertJsonPath('data.balance_before', '10000.00')->assertJsonPath('data.balance_after', '5000.00')
             ->assertJsonPath('data.overpayment_amount', '0.00');
-        $this->postJson(self::ADVANCES, $this->advance(10000))->assertCreated()
-            ->assertJsonPath('data.balance_before', '5000.00')->assertJsonPath('data.balance_after', '-5000.00')
-            ->assertJsonPath('data.overpayment_amount', '5000.00');
+        $this->postJson(self::PAYMENTS, $this->payment(5000))->assertCreated()->assertJsonPath('data.balance_after', '0.00');
 
         $this->attendance('2026-12-10', '18:00', 0);
+        Sanctum::actingAs($this->admin);
+        $this->postJson(self::PAYMENTS, $this->payment(15000))->assertCreated()
+            ->assertJsonPath('data.amount', '15000.00')->assertJsonPath('data.balance_before', '10000.00')
+            ->assertJsonPath('data.balance_after', '-5000.00')->assertJsonPath('data.overpayment_amount', '5000.00');
+
         $this->worker->attendances()->whereDate('date', '2026-12-12')->update(['hourly_rate' => null]);
         $this->attendance('2026-12-09', '18:00', 0);
+        Sanctum::actingAs($manager);
+        $this->postJson(self::PAYMENTS, $this->payment(1))->assertForbidden();
         Sanctum::actingAs($this->admin);
-        $this->getJson($this->salaryUrl())->assertOk()->assertJsonPath('data.balance', '5000.00')
-            ->assertJsonPath('data.can_pay', false);
-        $this->postJson('/api/v1/worker-payments', $this->advance(1))->assertServerError()
-            ->assertJsonPath('message', 'Payment cannot be created because one or more worker attendances are missing an hourly rate.');
+        $this->getJson($this->payoutUrl())->assertServerError();
+        $this->postJson(self::PAYMENTS, $this->payment(1))->assertCreated()->assertJsonPath('data.balance_after', '-5001.00');
+    }
+
+    public function test_legacy_direct_advance_is_preserved_in_balance_with_historical_payment_nulls(): void
+    {
+        $values = [
+            'company_id' => $this->admin->company_id, 'worker_id' => $this->worker->id,
+            'date' => '2026-12-12', 'created_by' => $this->admin->id,
+        ];
+        WorkerAdvance::create($values + ['amount' => 1000, 'balance_before' => 0, 'balance_after' => -1000, 'overpayment_amount' => 1000]);
+        $old = WorkerPayment::create($values + ['amount' => 250]);
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson(self::PAYMENTS.'/'.$old->id)->assertOk()->assertJsonPath('data.balance_before', null)
+            ->assertJsonPath('data.balance_after', null)->assertJsonPath('data.overpayment_amount', null);
+        $this->postJson(self::PAYMENTS, $this->payment(500))->assertCreated()
+            ->assertJsonPath('data.balance_before', '-1250.00')->assertJsonPath('data.balance_after', '-1750.00');
+        $this->getJson($this->salaryUrl())->assertOk()->assertJsonPath('data.balance', '-1750.00')
+            ->assertJsonPath('data.admin_advances_in_period', '1000.00')->assertJsonPath('data.payments_in_period', '750.00')
+            ->assertJsonPath('data.historical_payment_overpayment_amount', '500.00');
+        $this->assertDatabaseCount('worker_advances', 1);
     }
 
     public function test_attendance_corrections_snapshot_only_new_cash_after_applying_earnings(): void
@@ -167,19 +188,21 @@ class WorkerAdvancesTest extends TestCase
         $this->getJson($this->salaryUrl())->assertOk()->assertJsonPath('data.balance', '0.00');
     }
 
-    public function test_company_reports_separate_worker_obligations_and_do_not_allocate_direct_advances_to_a_site(): void
+    public function test_company_reports_full_payment_and_separates_worker_obligations(): void
     {
         [$log] = $this->attendance('2026-12-12', '10:00', 0);
         $other = Worker::factory()->for($this->admin->company)->create();
         Sanctum::actingAs($this->admin);
-        $this->postJson(self::ADVANCES, array_replace($this->advance(2500), ['worker_id' => $other->id]))->assertCreated();
+        $this->postJson(self::PAYMENTS, array_replace($this->payment(2500), ['worker_id' => $other->id]))->assertCreated();
         $range = '?date_from=2026-12-11&date_to=2026-12-13';
         $this->getJson('/api/v1/admin/construction-financial-summary'.$range)->assertOk()
-            ->assertJsonPath('data.summary.worker_advances.amount', 2500)
+            ->assertJsonPath('data.summary.worker_advances.amount', 0)
+            ->assertJsonPath('data.summary.worker_payments.amount', 2500)
+            ->assertJsonPath('data.summary.worker_payments.overpayment_amount', '2500.00')
             ->assertJsonPath('data.summary.worker_balances.balance', '-500.00')
             ->assertJsonPath('data.summary.worker_balances.outstanding', '2000.00')
             ->assertJsonPath('data.summary.worker_balances.overpayment_amount', '2500.00')
-            ->assertJsonPath('data.by_date.0.worker_advances.admin_amount', 2500)
+            ->assertJsonPath('data.by_date.0.worker_payments.amount', 2500)
             ->assertJsonPath('data.by_construction_site.0.worker_advances.amount', 0)
             ->assertJsonPath('data.by_site_manager.0.worker_advances.amount', 0);
         $this->getJson("/api/v1/construction-sites/$log->construction_site_id/financial-summary".$range)->assertOk()
@@ -201,7 +224,7 @@ class WorkerAdvancesTest extends TestCase
         return [$log, $id];
     }
 
-    private function advance(int|string $amount, string $date = '2026-12-12'): array
+    private function payment(int|string $amount, string $date = '2026-12-12'): array
     {
         return ['worker_id' => $this->worker->id, 'amount' => $amount, 'date' => $date];
     }

@@ -181,6 +181,7 @@ class WorkHoursCalculationTest extends TestCase
         $this->travelTo(Carbon::parse(self::DAY.' 15:00', 'Europe/Belgrade'));
         $this->mock(WorkerPushNotificationService::class)->shouldReceive('send')->zeroOrMoreTimes();
         $log = DailyLog::factory()->create(['date' => self::DAY]);
+        $log->siteManagers()->sole()->constructionSites()->attach($log->construction_site_id);
         $machine = Machine::factory()->for($log->company)->create([
             'type' => $type, 'owner_type' => 'company', 'owner_id' => $log->company_id,
         ]);
@@ -205,13 +206,13 @@ class WorkHoursCalculationTest extends TestCase
     private function assertReports(DailyLog $log, Worker $worker, float $hours): void
     {
         $range = '?date_from=2026-11-23&date_to=2026-11-25';
-        $this->getJson('/api/v1/admin/construction-financial-summary'.$range)
-            ->assertOk()->assertJsonPath('data.summary.worker_salaries.worked_hours', $hours);
         $this->getJson("/api/v1/construction-sites/{$log->construction_site_id}/financial-summary".$range)
             ->assertOk()->assertJsonCount(1, 'data.cash_advances')
             ->assertJsonPath('data.cash_advances.0.worker.id', $worker->id);
 
         Sanctum::actingAs(Worker::factory()->for($log->company)->admin()->create());
+        $this->getJson('/api/v1/admin/construction-financial-summary'.$range)
+            ->assertOk()->assertJsonPath('data.summary.worker_salaries.worked_hours', $hours);
         $this->getJson('/api/v1/admin/worker-salaries'.$range)
             ->assertOk()->assertJsonPath('data.summary.period.worked_hours', number_format($hours, 2, '.', ''));
         Sanctum::actingAs($log->siteManagers()->sole());

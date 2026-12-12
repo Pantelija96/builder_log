@@ -30,25 +30,10 @@ class CreateWorkerPaymentAction extends BaseAction
 
             $balance = $this->workerSalaryService->lockedTotals($worker);
 
-            if ($balance['missing_rate']) {
-                throw new BusinessException(
-                    'Payment cannot be created because one or more worker attendances are missing an hourly rate.'
-                );
-            }
-
-            $outstanding = $balance['balance'];
-
-            if ($outstanding <= 0) {
-                throw new BusinessException(
-                    'Worker has no outstanding salary.'
-                );
-            }
-
-            if (BigDecimal::of((string) $data->amount)->isGreaterThan(WorkerMoney::decimal($outstanding))
-                || ($amount = WorkerMoney::cents($data->amount)) <= 0) {
-                throw new BusinessException(
-                    'Payment amount cannot exceed outstanding salary.'
-                );
+            $before = $balance['balance'];
+            $requested = BigDecimal::of((string) $data->amount);
+            if ($requested->isGreaterThan('9999999999.99') || ($amount = WorkerMoney::cents($data->amount)) <= 0) {
+                throw new BusinessException('Payment amount is outside the supported currency range.');
             }
 
             return WorkerPayment::create([
@@ -58,7 +43,7 @@ class CreateWorkerPaymentAction extends BaseAction
                 'date' => $data->date,
                 'note' => $data->note,
                 'created_by' => $currentWorker->id,
-            ]);
+            ] + $this->workerSalaryService->balanceSnapshot($before, $before - $amount));
         });
     }
 }

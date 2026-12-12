@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Gate;
 
 class WorkerAttendanceService
 {
@@ -81,7 +82,7 @@ class WorkerAttendanceService
         abort_if($worker->isSiteManager() && ! $this->assignedSites($worker)->whereKey($dailyLog->construction_site_id)->exists(), 403);
 
         return (new WorkerAttendanceFilter($data))
-            ->apply($this->query($dailyLog))
+            ->apply($this->query($dailyLog)->when(Gate::forUser($worker)->denies('view-management-finances'), fn ($query) => $query->where('worker_id', $worker->id)))
             ->offset($data->list->offset)
             ->limit($data->list->limit)
             ->get();
@@ -90,7 +91,8 @@ class WorkerAttendanceService
     public function getAll(Worker $currentWorker, GetWorkerAttendancesData $data, ?CarbonInterface $at = null): Collection
     {
         abort_if($at !== null && ! $currentWorker->isAdmin(), 403);
-        $query = (new WorkerAttendanceFilter($data))->apply($this->globalQuery($currentWorker));
+        $query = (new WorkerAttendanceFilter($data))->apply($this->globalQuery($currentWorker)
+            ->when(Gate::forUser($currentWorker)->denies('view-management-finances'), fn ($query) => $query->where('worker_id', $currentWorker->id)));
 
         if ($at !== null) {
             AttendancePeriod::attendances($query, $at, null);

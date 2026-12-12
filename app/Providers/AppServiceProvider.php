@@ -26,6 +26,7 @@ use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\Tag;
 use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 
@@ -67,6 +68,13 @@ class AppServiceProvider extends ServiceProvider
             'worker_advance' => WorkerAdvance::class,
         ]);
 
+        Gate::define('write-finances', fn (Worker $actor): bool => $actor->isAdmin() && $actor->is_active);
+        Gate::define('view-company-finances', fn (Worker $actor): bool => $actor->isAdmin());
+        Gate::define('view-management-finances', fn (Worker $actor): bool => $actor->isAdmin() || $actor->isSiteManager());
+        Gate::define('view-worker-finances', fn (Worker $actor, int $workerId): bool => $actor->isAdmin() || $actor->isSiteManager() || $actor->id === $workerId);
+        Gate::define('view-site-finances', fn (Worker $actor, ConstructionSite $site): bool => $actor->isAdmin()
+            || ($actor->isSiteManager() && $actor->constructionSites()->whereKey($site->id)->exists()));
+
         $this->configureApiDocumentation();
     }
 
@@ -88,7 +96,7 @@ class AppServiceProvider extends ServiceProvider
             'Expenses' => ['ExpenseController'],
             'Financial Reports' => ['ConstructionFinancialSummaryController', 'FinancialSummaryController', 'SiteManagerFinancialStatementController'],
             'Worker Salaries' => ['WorkerSalaryController'],
-            'Worker Payments' => ['WorkerPaymentController', 'WorkerAdvanceController'],
+            'Worker Payments' => ['WorkerPaymentController'],
             'Cash Advances' => ['CashAdvanceController'],
             'Suppliers' => ['SupplierController'],
             'Subcontractors' => ['SubcontractorController'],

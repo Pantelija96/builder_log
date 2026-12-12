@@ -49,7 +49,7 @@ class PayWorkerOutstandingAction extends BaseAction
                 'date' => now()->toDateString(),
                 'note' => 'Full outstanding salary payment',
                 'created_by' => $currentWorker->id,
-            ]);
+            ] + $this->workerSalaryService->balanceSnapshot($outstanding, 0));
         });
     }
 }

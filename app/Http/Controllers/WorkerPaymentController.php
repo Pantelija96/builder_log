@@ -10,6 +10,7 @@ use App\Http\Resources\WorkerPaymentResource;
 use App\Models\Worker;
 use App\Services\WorkerPaymentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class WorkerPaymentController extends ApiController
 {
@@ -65,6 +66,8 @@ class WorkerPaymentController extends ApiController
     {
         /** @var Worker $currentWorker */
         $currentWorker = $request->user();
+
+        Gate::forUser($currentWorker)->authorize('write-finances');
 
         $payment = $this->service->payOutstanding(
             worker: $worker,

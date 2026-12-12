@@ -17,7 +17,7 @@ class FinancialSummaryController extends ApiController
     {
         return $this->success(
             FinancialSummaryResource::collection(
-                $this->service->summaryForAllSiteManagers($request->user())
+                $this->service->summariesVisibleTo($request->user())
             )
         );
     }

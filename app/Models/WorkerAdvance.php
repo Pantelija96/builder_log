@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\Loggable;
 use Illuminate\Database\Eloquent\Model;
 
+/** Historical BL-04 advances retained for accounting and audit references. */
 class WorkerAdvance extends Model
 {
     use Loggable;

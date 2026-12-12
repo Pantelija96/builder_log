@@ -3,10 +3,16 @@
 namespace App\Http\Requests\WorkerPayment;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class CreateWorkerPaymentRequest extends FormRequest
 {
+    public function authorize(): bool
+    {
+        return Gate::forUser($this->user())->allows('write-finances');
+    }
+
     public function rules(): array
     {
         return [

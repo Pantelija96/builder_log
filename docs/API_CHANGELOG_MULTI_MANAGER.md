@@ -75,3 +75,10 @@ Pre-migration reference is `443f69a`. The client-facing inventory is in [API_CLI
 - Opening, closing and current balances use existing funding minus attributed expenses. Business-date bounds are inclusive, and current balance covers the entire history. Positive balances and overspend are summed separately.
 - The paginated transaction list uses existing funding and expense rows. Site and type filters affect the transaction list and its totals. Balances remain global. Worker advances attributed on attendance are informational and direct administrator advances do not affect the statement.
 - Existing write paths, API contracts and the database schema are unchanged.
+
+## BL-04-R1 — Salary overpayments
+
+- Administrator manual salary payments accept any valid positive amount within the existing currency limit, independently of outstanding or missing rates. Other roles retain their previous restrictions. Pay-outstanding still settles only positive eligible balances.
+- A forward migration adds nullable `DECIMAL(16,2)` before/after/overpayment snapshots to `worker_payments`. Rollback refuses to discard recorded snapshots.
+- Retired the separate worker-advances API. The already-published advance table and audit references remain for historical reporting and transfer. No real financial rows are converted automatically.
+- Salary and company reports record the whole amount as a payment. Historic payment overpayments are reported separately from active prepayment and attendance advances.
