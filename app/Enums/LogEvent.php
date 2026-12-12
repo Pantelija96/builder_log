@@ -119,6 +119,9 @@ enum LogEvent: string
     | Cash Advance
     |--------------------------------------------------------------------------
     */
+    case WORKER_ADVANCE_CREATED = 'worker_advance.created';
+    case ATTENDANCE_ADVANCE_CHANGED = 'worker_advance.attendance_changed';
+
     case CASH_ADVANCE_CREATED = 'cash_advance.created';
     case CASH_ADVANCE_UPDATED = 'cash_advance.updated';
     case CASH_ADVANCE_DELETED = 'cash_advance.deleted';

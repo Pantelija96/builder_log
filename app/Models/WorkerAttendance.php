@@ -31,7 +31,7 @@ class WorkerAttendance extends Model
         'machine_assignment_id',
     ];
 
-    protected $hidden = ['manager_finish_confirmed'];
+    protected $hidden = ['manager_finish_confirmed', 'balance_before', 'balance_after', 'overpayment_amount'];
 
     protected function casts(): array
     {

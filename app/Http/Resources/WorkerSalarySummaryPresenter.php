@@ -16,6 +16,8 @@ final class WorkerSalarySummaryPresenter
                 'worked_hours' => number_format($period['worked_hours'], 2, '.', ''),
             ],
             'total' => [
+                'balance' => (string) $total['balance'],
+                'current_overpayment_amount' => (string) $total['current_overpayment_amount'],
                 'earned' => number_format($total['earned'], 2, '.', ''),
                 'advances' => number_format($total['advances'], 2, '.', ''),
                 'payments' => number_format($total['payments'], 2, '.', ''),

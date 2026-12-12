@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\DTO\WorkerAttendance\GetWorkerAttendancesData;
+use App\Models\Company;
 use App\Models\Worker;
+use App\Models\WorkerAdvance;
 use App\Models\WorkerAttendance;
 use App\Models\WorkerPayment;
 use App\QueryFilters\WorkerAttendanceFilter;
@@ -63,6 +65,7 @@ class WorkerSalaryService
                 'creator',
                 'constructionSite',
                 'machineAssignment.machine',
+                'machineAssignment.truckLog',
             ])
             ->orderBy('date')
             ->orderBy('started_at')
@@ -85,71 +88,10 @@ class WorkerSalaryService
             $attendances
         );
 
-        /*
-         * Payments use the SAME requested period.
-         *
-         * Without date_from / date_to this remains the
-         * existing all-time behaviour.
-         */
-        $paymentQuery = WorkerPayment::query()
-            ->where(
-                'company_id',
-                $currentWorker->company_id
-            )
-            ->where(
-                'worker_id',
-                $worker->id
-            );
-
-        if ($data?->dateFrom !== null) {
-            $paymentQuery->whereDate(
-                'date',
-                '>=',
-                $data->dateFrom->toDateString(),
-            );
-        }
-
-        if ($data?->dateTo !== null) {
-            $paymentQuery->whereDate(
-                'date',
-                '<=',
-                $data->dateTo->toDateString(),
-            );
-        }
-
-        $payments = (float) $paymentQuery
-            ->sum('amount');
-
-        /*
-         * Outstanding salary for the selected period:
-         *
-         * earned
-         * - advances
-         * - payments
-         */
-        $outstanding =
-            $calculated['earned']
-            - $calculated['advances']
-            - $payments;
-
-        /*
-         * We never expose a negative outstanding balance.
-         */
-        $calculatedOutstanding = max(
-            0,
-            round($outstanding, 2)
-        );
-
-        /*
-         * Worker can be paid only when:
-         *
-         * 1. All attendances in the selected result
-         *    have an hourly rate.
-         * 2. There is something left to pay.
-         */
-        $canPay =
-            ! $calculated['has_missing_hourly_rates']
-            && $calculatedOutstanding > 0;
+        $window = $this->financialWindow($worker, $data?->dateFrom?->toDateString(), $data?->dateTo?->toDateString());
+        $current = $window['current'];
+        $period = $window['period'];
+        $outstanding = max(0, $period['balance']);
 
         return [
             'worker_id' => $worker->id,
@@ -158,15 +100,10 @@ class WorkerSalaryService
 
             'earned' => $calculated['earned'],
 
-            'advances' => $calculated['advances'],
-
-            'payments' => round(
-                $payments,
-                2
-            ),
-
-            'outstanding' =>
-                $calculatedOutstanding,
+            'advances' => $period['advances'] / 100,
+            'payments' => $period['payments'] / 100,
+            'outstanding' => $outstanding / 100,
+            'financial' => $this->presentWindow($window),
 
             'has_estimated_hours' =>
                 $calculated[
@@ -188,10 +125,126 @@ class WorkerSalaryService
                 'missing_hourly_rate_attendances'
                 ],
 
-            'can_pay' => $canPay,
+            'can_pay' => ! $current['missing_rate'] && $current['balance'] > 0,
 
             'attendances' => $attendances,
         ];
+    }
+
+    public function lockFinancialWorker(Worker $actor, int $workerId): ?Worker
+    {
+        // Existing attendance writers take an exclusive company lock before the worker.
+        // Use a shared company lock so unrelated direct financial writes can run in parallel.
+        Company::query()->sharedLock()->findOrFail($actor->company_id);
+
+        return Worker::query()->where('company_id', $actor->company_id)->lockForUpdate()->find($workerId);
+    }
+
+    /** Read under an existing worker lock. Machine writes may already have opened an older MySQL snapshot. */
+    public function lockedTotals(Worker $worker, bool $freshRows = false): array
+    {
+        return $this->financialWindow($worker, lock: $freshRows)['current'];
+    }
+
+    public function advanceSnapshot(int $before, int $after): array
+    {
+        return [
+            'balance_before' => WorkerMoney::decimal($before),
+            'balance_after' => WorkerMoney::decimal($after),
+            'overpayment_amount' => WorkerMoney::decimal(max(0, max(0, -$after) - max(0, -$before))),
+        ];
+    }
+
+    public function financialWindow(Worker $worker, ?string $from = null, ?string $to = null, bool $lock = false): array
+    {
+        $empty = ['balance' => 0, 'earned' => 0, 'advances' => 0, 'attendance_advances' => 0,
+            'admin_advances' => 0, 'payments' => 0, 'missing_rate' => false];
+        $window = ['current' => $empty, 'period' => $empty, 'opening' => $empty];
+        foreach ([WorkerAttendance::class, WorkerAdvance::class, WorkerPayment::class] as $model) {
+            $query = $model::query()->where('company_id', $worker->company_id)->where('worker_id', $worker->id);
+            if ($lock) {
+                $query->lockForUpdate();
+            }
+            if ($model === WorkerAttendance::class) {
+                $query->with('machineAssignment.truckLog');
+            }
+
+            foreach ($query->get() as $row) {
+                $date = $row->date->toDateString();
+                $parts = ['current'];
+                if ($from !== null && $date < $from) {
+                    $parts[] = 'opening';
+                } elseif ($to === null || $date <= $to) {
+                    $parts[] = 'period';
+                }
+
+                $earned = $row instanceof WorkerAttendance ? $this->attendanceEarnings($row) : null;
+                $attendanceAdvance = $row instanceof WorkerAttendance ? WorkerMoney::cents($row->advance_payment) : 0;
+                $adminAdvance = $row instanceof WorkerAdvance ? WorkerMoney::cents($row->amount) : 0;
+                $payment = $row instanceof WorkerPayment ? WorkerMoney::cents($row->amount) : 0;
+                foreach ($parts as $part) {
+                    $window[$part]['earned'] += $earned ?? 0;
+                    $window[$part]['attendance_advances'] += $attendanceAdvance;
+                    $window[$part]['admin_advances'] += $adminAdvance;
+                    $window[$part]['advances'] += $attendanceAdvance + $adminAdvance;
+                    $window[$part]['payments'] += $payment;
+                    $window[$part]['balance'] += ($earned ?? 0) - $attendanceAdvance - $adminAdvance - $payment;
+                    $window[$part]['missing_rate'] = $window[$part]['missing_rate'] || ($row instanceof WorkerAttendance && $row->hourly_rate === null);
+                }
+            }
+        }
+
+        return $window;
+    }
+
+    public function companyBalancesAt(int $companyId, string $date): array
+    {
+        $balance = $outstanding = $overpayment = 0;
+        $workers = Worker::withTrashed()->where('company_id', $companyId)->lazyById();
+
+        foreach ($workers as $worker) {
+            $workerBalance = $this->financialWindow($worker, to: $date)['period']['balance'];
+            $balance += $workerBalance;
+            $outstanding += max(0, $workerBalance);
+            $overpayment += max(0, -$workerBalance);
+        }
+
+        return [
+            'balance' => WorkerMoney::decimal($balance),
+            'outstanding' => WorkerMoney::decimal($outstanding),
+            'overpayment_amount' => WorkerMoney::decimal($overpayment),
+        ];
+    }
+
+    private function presentWindow(array $window): array
+    {
+        $opening = $window['opening']['balance'];
+        $period = $window['period'];
+        $current = $window['current']['balance'];
+
+        return [
+            'opening_balance' => WorkerMoney::decimal($opening),
+            'earned_in_period' => WorkerMoney::decimal($period['earned']),
+            'attendance_advances_in_period' => WorkerMoney::decimal($period['attendance_advances']),
+            'admin_advances_in_period' => WorkerMoney::decimal($period['admin_advances']),
+            'payments_in_period' => WorkerMoney::decimal($period['payments']),
+            'closing_balance' => WorkerMoney::decimal($opening + $period['balance']),
+            'balance' => WorkerMoney::decimal($current),
+            'current_balance' => WorkerMoney::decimal($current),
+            'current_outstanding' => WorkerMoney::decimal(max(0, $current)),
+            'current_overpayment_amount' => WorkerMoney::decimal(max(0, -$current)),
+        ];
+    }
+
+    private function attendanceEarnings(WorkerAttendance $attendance, ?float $confirmedHours = null): ?int
+    {
+        if ($attendance->hourly_rate === null) {
+            return null;
+        }
+
+        $confirmedHours ??= $this->workHours->confirmedAttendanceHours($attendance);
+
+        return WorkerMoney::earned((int) round(($confirmedHours ?? 0) * 3600), $attendance->hourly_rate);
     }
 
     public function getOutstanding(
@@ -270,23 +323,24 @@ class WorkerSalaryService
                 'creator',
                 'constructionSite',
                 'machineAssignment.machine',
+                'machineAssignment.truckLog',
             ])
             ->get();
 
-        $workerIds = $periodAttendances
-            ->pluck('worker_id')
-            ->unique()
-            ->values();
-
         $workers = Worker::query()
-            ->where(
-                'company_id',
-                $currentWorker->company_id
-            )
-            ->whereIn(
-                'id',
-                $workerIds
-            )
+            ->where('company_id', $currentWorker->company_id)
+            ->when($data->workerId, fn ($query, $id) => $query->whereKey($id))
+            ->when($data->role, fn ($query, $role) => $query->where('role', $role))
+            ->when($data->list->search, fn ($query, $search) => $query->where(fn ($names) => $names
+                ->where('first_name', 'like', "%{$search}%")->orWhere('last_name', 'like', "%{$search}%")))
+            ->where(function ($query) use ($data, $periodAttendances, $currentWorker) {
+                $query->whereIn('id', $periodAttendances->pluck('worker_id')->unique());
+                if (! $data->constructionSiteId && ! $data->dateCreatedFrom && ! $data->dateCreatedTo) {
+                    foreach ([WorkerAdvance::class, WorkerPayment::class, WorkerAttendance::class] as $model) {
+                        $query->orWhereIn('id', $model::query()->where('company_id', $currentWorker->company_id)->select('worker_id'));
+                    }
+                }
+            })
             ->orderBy('first_name')
             ->orderBy('last_name')
             ->get();
@@ -304,6 +358,8 @@ class WorkerSalaryService
             'advances' => 0.0,
             'payments' => 0.0,
             'outstanding' => 0.0,
+            'balance' => 0,
+            'current_overpayment_amount' => 0,
         ];
 
         foreach ($workers as $worker) {
@@ -332,7 +388,15 @@ class WorkerSalaryService
                 currentWorker: $currentWorker,
             );
 
+            $day = $data->date?->toDateString();
+            $financial = $this->presentWindow($this->financialWindow(
+                $worker,
+                $data->dateFrom?->toDateString() ?? $day,
+                $data->dateTo?->toDateString() ?? $day,
+            ));
+
             $result[] = [
+                'financial' => $financial,
                 'worker_id' =>
                     $worker->id,
 
@@ -429,8 +493,9 @@ class WorkerSalaryService
             $totalSummary['payments'] +=
                 $total['payments'];
 
-            $totalSummary['outstanding'] +=
-                $total['outstanding'];
+            $totalSummary['outstanding'] += WorkerMoney::cents($financial['current_outstanding']);
+            $totalSummary['balance'] += WorkerMoney::cents($financial['balance']);
+            $totalSummary['current_overpayment_amount'] += WorkerMoney::cents($financial['current_overpayment_amount']);
         }
 
         return [
@@ -470,10 +535,9 @@ class WorkerSalaryService
                         2
                     ),
 
-                    'outstanding' => round(
-                        $totalSummary['outstanding'],
-                        2
-                    ),
+                    'outstanding' => $totalSummary['outstanding'] / 100,
+                    'balance' => WorkerMoney::decimal($totalSummary['balance']),
+                    'current_overpayment_amount' => WorkerMoney::decimal($totalSummary['current_overpayment_amount']),
                 ],
             ],
         ];
@@ -482,15 +546,15 @@ class WorkerSalaryService
     public function calculateAttendances(
         iterable $attendances,
     ): array {
-        $earned = 0.0;
-        $advances = 0.0;
+        $earned = 0;
+        $advances = 0;
         $workedHoursTotal = 0.0;
         $estimatedAttendances = 0;
         $missingHourlyRateAttendances = 0;
 
         foreach ($attendances as $attendance) {
             $advance =
-                (float) $attendance->advance_payment;
+                WorkerMoney::cents($attendance->advance_payment);
 
             $advances += $advance;
 
@@ -516,16 +580,10 @@ class WorkerSalaryService
             $balanceEffect = null;
 
             if ($hasHourlyRate) {
-                $attendanceEarned =
-                    $workedHours
-                    * (float) $attendance->hourly_rate;
-
-                $balanceEffect =
-                    $attendanceEarned
-                    - $advance;
-
-                $earned +=
-                    $attendanceEarned;
+                $earnedCents = $this->attendanceEarnings($attendance, $workedHours);
+                $attendanceEarned = $earnedCents / 100;
+                $balanceEffect = ($earnedCents - $advance) / 100;
+                $earned += $earnedCents;
             }
 
             $attendance->setAttribute(
@@ -568,15 +626,8 @@ class WorkerSalaryService
         }
 
         return [
-            'earned' => round(
-                $earned,
-                2
-            ),
-
-            'advances' => round(
-                $advances,
-                2
-            ),
+            'earned' => $earned / 100,
+            'advances' => $advances / 100,
 
             'worked_hours' => round(
                 $workedHoursTotal,

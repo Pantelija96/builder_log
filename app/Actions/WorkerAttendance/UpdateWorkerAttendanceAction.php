@@ -10,6 +10,7 @@ use App\Models\DailyLog;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
 use App\QueryFilters\AttendancePeriod;
+use App\Services\AttendanceAdvanceHistory;
 use App\Services\Logging\LoggingService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
@@ -21,6 +22,7 @@ class UpdateWorkerAttendanceAction extends BaseAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly AttendanceAdvanceHistory $advanceHistory,
     ) {}
 
     public function execute(DailyLog $dailyLog, WorkerAttendance $workerAttendance, UpdateWorkerAttendanceData $data, Worker $currentWorker): WorkerAttendance
@@ -32,7 +34,7 @@ class UpdateWorkerAttendanceAction extends BaseAction
         return $this->transaction(function () use ($workerAttendance, $data, $currentWorker) {
 
             $worker = AttendancePeriod::lockWorker($workerAttendance->company_id, $workerAttendance->worker_id);
-            $workerAttendance = WorkerAttendance::query()->findOrFail($workerAttendance->id);
+            $workerAttendance = WorkerAttendance::query()->lockForUpdate()->findOrFail($workerAttendance->id);
             $oldValues = $workerAttendance->getAttributes();
             $updateData = $data->toUpdateArray();
 
@@ -58,6 +60,7 @@ class UpdateWorkerAttendanceAction extends BaseAction
 
             if ($updateData !== []) {
                 $workerAttendance->update($updateData);
+                $this->advanceHistory->record($workerAttendance, $worker, $currentWorker, $oldValues);
                 AttendancePeriod::syncAvailability($worker);
             }
 

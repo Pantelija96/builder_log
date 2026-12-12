@@ -15,7 +15,7 @@ class ClientDatabaseValidator
     public const ORDER = [
         'companies', 'workers', 'construction_sites', 'subcontractors', 'suppliers', 'initial_data_imports',
         'daily_logs', 'construction_site_worker', 'machines', 'tasks', 'documents', 'cash_advances',
-        'worker_payments', 'worker_devices', 'daily_log_site_managers', 'delivery_notes', 'excavators',
+        'worker_payments', 'worker_advances', 'worker_devices', 'daily_log_site_managers', 'delivery_notes', 'excavators',
         'trucks', 'machine_assignments', 'expenses', 'notes', 'notifications', 'subcontractor_logs',
         'attachments', 'excavator_logs', 'truck_logs', 'worker_attendances', 'audit_logs', 'activity_logs',
     ];
@@ -71,6 +71,14 @@ class ClientDatabaseValidator
     {
         $expected = $reference['tables'];
         if ($source) {
+            if (! isset($schema['worker_advances'])) {
+                unset($expected['worker_advances']);
+            }
+            foreach (['balance_before', 'balance_after', 'overpayment_amount'] as $column) {
+                if (! isset($schema['worker_attendances']['columns'][$column])) {
+                    unset($expected['worker_attendances']['columns'][$column]);
+                }
+            }
             foreach (['excavator_logs', 'worker_attendances'] as $table) {
                 if (! isset($schema[$table]['columns']['manager_finish_confirmed'])) {
                     unset($expected[$table]['columns']['manager_finish_confirmed']);
@@ -194,6 +202,9 @@ class ClientDatabaseValidator
             'subcontractor_log' => 'subcontractor_logs', 'supplier' => 'suppliers', 'task' => 'tasks',
             'truck_log' => 'truck_logs', 'worker' => 'workers', 'worker_attendance' => 'worker_attendances',
         ];
+        if ($pdo->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='worker_advances'")->fetchColumn()) {
+            $aliases['worker_advance'] = 'worker_advances';
+        }
         foreach (['attachments' => 'attachable', 'machines' => 'owner', 'audit_logs' => 'auditable', 'activity_logs' => 'subject'] as $table => $prefix) {
             $type = $prefix.'_type';
             $id = $prefix.'_id';

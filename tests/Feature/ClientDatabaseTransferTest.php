@@ -84,7 +84,9 @@ class ClientDatabaseTransferTest extends TestCase
     {
         $this->source->exec("ALTER TABLE workers DROP COLUMN display_order;
             ALTER TABLE excavator_logs DROP COLUMN manager_finish_confirmed;
-            ALTER TABLE worker_attendances DROP COLUMN manager_finish_confirmed;
+            DROP TABLE worker_advances;
+            ALTER TABLE worker_attendances DROP COLUMN manager_finish_confirmed,
+                DROP COLUMN balance_before, DROP COLUMN balance_after, DROP COLUMN overpayment_amount;
             INSERT INTO worker_attendances
               (id,company_id,daily_log_id,worker_id,site_manager_id,construction_site_id,created_by,date,started_at,finished_at)
               VALUES (31,91,41,101,101,71,101,'2026-10-12','2026-10-12 08:00:00','2026-10-12 12:30:00');
@@ -111,7 +113,27 @@ class ClientDatabaseTransferTest extends TestCase
         self::assertSame(['18446744073709550000', '999', null, 'null'], $this->target->query('SELECT id,auditable_id,old_values,new_values FROM audit_logs')->fetch(PDO::FETCH_NUM));
         self::assertSame((string) count(app(ClientDatabaseValidator::class)->reference()['migrations']), $this->target->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
         self::assertSame(['2026-10-12 12:30:00', null], $this->target->query('SELECT finished_at,manager_finish_confirmed FROM worker_attendances WHERE id=31')->fetch(PDO::FETCH_NUM));
+        self::assertSame([null, null, null], $this->target->query('SELECT balance_before,balance_after,overpayment_amount FROM worker_attendances WHERE id=31')->fetch(PDO::FETCH_NUM));
+        self::assertSame('0', $this->target->query('SELECT COUNT(*) FROM worker_advances')->fetchColumn());
         self::assertSame('101', $this->source->query('SELECT site_manager_id FROM daily_logs')->fetchColumn());
+    }
+
+    public function test_new_advance_and_snapshots_survive_export_and_restore(): void
+    {
+        $this->source->exec("INSERT INTO worker_advances
+            (id,company_id,worker_id,created_by,amount,date,balance_before,balance_after,overpayment_amount)
+            VALUES (71,91,101,101,5000.19,'2026-10-12',1000.01,-4000.18,4000.18);
+            INSERT INTO worker_attendances
+              (id,company_id,daily_log_id,worker_id,site_manager_id,construction_site_id,created_by,date,started_at,
+               advance_payment,balance_before,balance_after,overpayment_amount)
+              VALUES (31,91,41,101,101,71,101,'2026-10-12','2026-10-12 08:00:00',10.00,0,-10.00,10.00)");
+        $id = $this->export();
+
+        self::assertSame(0, $this->restore($id), $this->restoreOutput);
+        self::assertSame(['71', '5000.19', '1000.01', '-4000.18', '4000.18'],
+            $this->target->query('SELECT id,amount,balance_before,balance_after,overpayment_amount FROM worker_advances')->fetch(PDO::FETCH_NUM));
+        self::assertSame(['31', '10.00', '0.00', '-10.00', '10.00'],
+            $this->target->query('SELECT id,advance_payment,balance_before,balance_after,overpayment_amount FROM worker_attendances')->fetch(PDO::FETCH_NUM));
     }
 
     public function test_mixed_source_retains_pivot_ids_and_never_adds_duplicate_memberships(): void

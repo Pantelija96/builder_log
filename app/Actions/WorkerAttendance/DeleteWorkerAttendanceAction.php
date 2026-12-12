@@ -29,7 +29,7 @@ class DeleteWorkerAttendanceAction extends BaseAction
 
         $this->transaction(function () use ($workerAttendance, $currentWorker, $reason) {
             $worker = AttendancePeriod::lockWorker($workerAttendance->company_id, $workerAttendance->worker_id);
-            $workerAttendance = WorkerAttendance::query()->findOrFail($workerAttendance->id);
+            $workerAttendance = WorkerAttendance::query()->lockForUpdate()->findOrFail($workerAttendance->id);
 
             $oldValues = $workerAttendance->getAttributes();
 

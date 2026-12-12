@@ -7,6 +7,7 @@ use App\Enums\LogEvent;
 use App\Models\ExcavatorLog;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
+use App\QueryFilters\AttendancePeriod;
 use App\Services\Logging\LoggingService;
 use App\Traits\ManagesMachineAssignments;
 
@@ -33,6 +34,7 @@ class DeleteExcavatorLogAction extends BaseAction
             $assignment = $excavatorLog->machineAssignment;
             abort_unless($assignment, 404);
             $this->editableMachineDailyLog($assignment, $currentWorker);
+            AttendancePeriod::lockWorker($assignment->company_id, $assignment->worker_id);
             $oldValues = $excavatorLog->getAttributes();
 
             $this->logging->activity(

@@ -7,21 +7,20 @@ use App\DTO\WorkerPayment\CreateWorkerPaymentData;
 use App\Exceptions\BusinessException;
 use App\Models\Worker;
 use App\Models\WorkerPayment;
+use App\Services\WorkerMoney;
 use App\Services\WorkerSalaryService;
+use Brick\Math\BigDecimal;
 
 class CreateWorkerPaymentAction extends BaseAction
 {
     public function __construct(
         private readonly WorkerSalaryService $workerSalaryService,
-    ) {
-    }
+    ) {}
 
-    public function execute(CreateWorkerPaymentData $data, Worker $currentWorker,): WorkerPayment {
-        return $this->transaction(function () use ($data, $currentWorker,) {
-            $worker = Worker::query()
-                ->where('company_id', $currentWorker->company_id)
-                ->lockForUpdate()
-                ->find($data->workerId);
+    public function execute(CreateWorkerPaymentData $data, Worker $currentWorker): WorkerPayment
+    {
+        return $this->transaction(function () use ($data, $currentWorker) {
+            $worker = $this->workerSalaryService->lockFinancialWorker($currentWorker, $data->workerId);
 
             if (! $worker) {
                 throw new BusinessException(
@@ -29,15 +28,15 @@ class CreateWorkerPaymentAction extends BaseAction
                 );
             }
 
-            $balance = $this->workerSalaryService->getBalance(worker: $worker, currentWorker: $currentWorker,);
+            $balance = $this->workerSalaryService->lockedTotals($worker);
 
-            if ($balance['has_missing_hourly_rates']) {
+            if ($balance['missing_rate']) {
                 throw new BusinessException(
                     'Payment cannot be created because one or more worker attendances are missing an hourly rate.'
                 );
             }
 
-            $outstanding = (float) $balance['outstanding'];
+            $outstanding = $balance['balance'];
 
             if ($outstanding <= 0) {
                 throw new BusinessException(
@@ -45,7 +44,8 @@ class CreateWorkerPaymentAction extends BaseAction
                 );
             }
 
-            if ($data->amount > $outstanding) {
+            if (BigDecimal::of((string) $data->amount)->isGreaterThan(WorkerMoney::decimal($outstanding))
+                || ($amount = WorkerMoney::cents($data->amount)) <= 0) {
                 throw new BusinessException(
                     'Payment amount cannot exceed outstanding salary.'
                 );
@@ -54,7 +54,7 @@ class CreateWorkerPaymentAction extends BaseAction
             return WorkerPayment::create([
                 'company_id' => $currentWorker->company_id,
                 'worker_id' => $worker->id,
-                'amount' => $data->amount,
+                'amount' => WorkerMoney::decimal($amount),
                 'date' => $data->date,
                 'note' => $data->note,
                 'created_by' => $currentWorker->id,

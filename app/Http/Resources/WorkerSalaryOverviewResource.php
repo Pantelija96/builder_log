@@ -10,6 +10,17 @@ class WorkerSalaryOverviewResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'opening_balance' => (string) $this->resource['financial']['opening_balance'],
+            'earned_in_period' => (string) $this->resource['financial']['earned_in_period'],
+            'attendance_advances_in_period' => (string) $this->resource['financial']['attendance_advances_in_period'],
+            'admin_advances_in_period' => (string) $this->resource['financial']['admin_advances_in_period'],
+            'payments_in_period' => (string) $this->resource['financial']['payments_in_period'],
+            'closing_balance' => (string) $this->resource['financial']['closing_balance'],
+            'balance' => (string) $this->resource['financial']['balance'],
+            'current_balance' => (string) $this->resource['financial']['current_balance'],
+            'current_outstanding' => (string) $this->resource['financial']['current_outstanding'],
+            'current_overpayment_amount' => (string) $this->resource['financial']['current_overpayment_amount'],
+
             'worker_id' => $this->resource['worker_id'],
             'first_name' => $this->resource['first_name'],
             'last_name' => $this->resource['last_name'],

@@ -6,6 +6,7 @@ use App\DTO\Financial\GetConstructionFinancialSummaryData;
 use App\Models\ConstructionSite;
 use App\Models\Expense;
 use App\Models\Worker;
+use App\Models\WorkerAdvance;
 use App\Models\WorkerAttendance;
 use App\Models\WorkerPayment;
 use Carbon\CarbonInterface;
@@ -465,10 +466,18 @@ class ConstructionFinancialSummaryService
         |--------------------------------------------------------------------------
         */
 
+        $directAdvances = WorkerAdvance::query()
+            ->where('company_id', $companyId)
+            ->whereBetween('date', [$dateFrom, $dateTo])
+            ->get();
+        $directAdvancesByDate = $directAdvances->groupBy(fn (WorkerAdvance $advance) => $advance->date->toDateString());
+        $directAdvanceCents = $directAdvances->sum(fn (WorkerAdvance $advance) => WorkerMoney::cents($advance->amount));
+
         $dates = $expensesByDate
             ->keys()
             ->merge($attendancesByDate->keys())
             ->merge($paymentsByDate->keys())
+            ->merge($directAdvancesByDate->keys())
             ->unique()
             ->sort()
             ->values();
@@ -478,10 +487,13 @@ class ConstructionFinancialSummaryService
                 $expensesByDate,
                 $attendancesByDate,
                 $paymentsByDate,
+                $directAdvancesByDate,
             ) {
                 $expense = $expensesByDate->get($date);
 
                 $payment = $paymentsByDate->get($date);
+                $direct = $directAdvancesByDate->get($date, collect());
+                $directCents = $direct->sum(fn (WorkerAdvance $advance) => WorkerMoney::cents($advance->amount));
 
                 $dateAttendances = $attendancesByDate
                     ->get($date, collect());
@@ -501,7 +513,8 @@ class ConstructionFinancialSummaryService
                     ],
 
                     'worker_advances' => [
-                        'amount' => (float) $salary['advances'],
+                        'amount' => (float) ((WorkerMoney::cents($salary['advances']) + $directCents) / 100),
+                        'admin_amount' => (float) ($directCents / 100),
                     ],
 
                     'worker_salaries' => [
@@ -551,14 +564,18 @@ class ConstructionFinancialSummaryService
                 ],
 
                 'worker_advances' => [
-                    'amount' => (float) $salarySummary['advances'],
+                    'amount' => (float) ((WorkerMoney::cents($salarySummary['advances']) + $directAdvanceCents) / 100),
+                    'admin_amount' => (float) ($directAdvanceCents / 100),
+                    'admin_count' => $directAdvances->count(),
 
                     'count' => $attendances
                         ->filter(
                             fn ($attendance) => (float) $attendance->advance_payment > 0
                         )
-                        ->count(),
+                        ->count() + $directAdvances->count(),
                 ],
+
+                'worker_balances' => $this->workerSalaryService->companyBalancesAt($companyId, $dateTo),
 
                 'worker_salaries' => [
                     'earned' => (float) $salarySummary['earned'],

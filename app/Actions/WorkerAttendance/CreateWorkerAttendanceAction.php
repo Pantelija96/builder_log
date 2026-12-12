@@ -8,6 +8,7 @@ use App\Models\DailyLog;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
 use App\QueryFilters\AttendancePeriod;
+use App\Services\AttendanceAdvanceHistory;
 use App\Services\Logging\LoggingService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
@@ -20,6 +21,7 @@ class CreateWorkerAttendanceAction
 
     public function __construct(
         private readonly LoggingService $logging,
+        private readonly AttendanceAdvanceHistory $advanceHistory,
     ) {}
 
     public function execute(DailyLog $dailyLog, CreateWorkerAttendanceData $data, Worker $currentWorker): WorkerAttendance
@@ -49,6 +51,8 @@ class CreateWorkerAttendanceAction
                 'hourly_rate' => $data->hourlyRate ?? $worker->hourly_rate,
                 'created_by' => $currentWorker->id,
             ])->refresh();
+
+            $this->advanceHistory->record($attendance, $worker, $currentWorker);
 
             $worker->update(['is_available' => false]);
 

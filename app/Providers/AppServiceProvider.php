@@ -20,6 +20,7 @@ use App\Models\Supplier;
 use App\Models\Task;
 use App\Models\TruckLog;
 use App\Models\Worker;
+use App\Models\WorkerAdvance;
 use App\Models\WorkerAttendance;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\Tag;
@@ -63,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
             'truck_log' => TruckLog::class,
             'worker' => Worker::class,
             'worker_attendance' => WorkerAttendance::class,
+            'worker_advance' => WorkerAdvance::class,
         ]);
 
         $this->configureApiDocumentation();
@@ -86,7 +88,7 @@ class AppServiceProvider extends ServiceProvider
             'Expenses' => ['ExpenseController'],
             'Financial Reports' => ['ConstructionFinancialSummaryController', 'FinancialSummaryController'],
             'Worker Salaries' => ['WorkerSalaryController'],
-            'Worker Payments' => ['WorkerPaymentController'],
+            'Worker Payments' => ['WorkerPaymentController', 'WorkerAdvanceController'],
             'Cash Advances' => ['CashAdvanceController'],
             'Suppliers' => ['SupplierController'],
             'Subcontractors' => ['SubcontractorController'],

@@ -7,6 +7,7 @@ use App\Enums\LogEvent;
 use App\Models\TruckLog;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
+use App\QueryFilters\AttendancePeriod;
 use App\Services\Logging\LoggingService;
 use App\Traits\ManagesMachineAssignments;
 
@@ -33,6 +34,7 @@ class DeleteTruckLogAction extends BaseAction
             $assignment = $truckLog->machineAssignment;
             abort_unless($assignment, 404);
             $this->editableMachineDailyLog($assignment, $currentWorker);
+            AttendancePeriod::lockWorker($assignment->company_id, $assignment->worker_id);
             $oldValues = $truckLog->getAttributes();
 
             $this->logging->activity(

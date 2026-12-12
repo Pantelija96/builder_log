@@ -261,6 +261,9 @@ class ClientDatabaseRestoreService
                 if (in_array($table, ['excavator_logs', 'worker_attendances'], true) && ! isset($source['manager_finish_confirmed'])) {
                     $row['manager_finish_confirmed'] = $table === 'worker_attendances' ? null : '0';
                 }
+                if ($table === 'worker_attendances') {
+                    $row += ['balance_before' => null, 'balance_after' => null, 'overpayment_amount' => null];
+                }
                 $projected = [];
                 foreach ($targetColumns as $key) {
                     $projected[$key] = $row[$key];

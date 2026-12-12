@@ -4,20 +4,18 @@ namespace App\Http\Controllers;
 
 use App\DTO\WorkerPayment\CreateWorkerPaymentData;
 use App\DTO\WorkerPayment\GetWorkerPaymentsData;
-use App\Http\Controllers\ApiController;
 use App\Http\Requests\WorkerPayment\CreateWorkerPaymentRequest;
 use App\Http\Requests\WorkerPayment\GetWorkerPaymentsRequest;
 use App\Http\Resources\WorkerPaymentResource;
 use App\Models\Worker;
 use App\Services\WorkerPaymentService;
-use Illuminate\Support\Facades\Request;
+use Illuminate\Http\Request;
 
 class WorkerPaymentController extends ApiController
 {
     public function __construct(
         private readonly WorkerPaymentService $service,
-    ) {
-    }
+    ) {}
 
     public function index(GetWorkerPaymentsRequest $request)
     {
@@ -50,7 +48,8 @@ class WorkerPaymentController extends ApiController
         return WorkerPaymentResource::make($payment);
     }
 
-    public function show(int $workerPayment, GetWorkerPaymentsRequest $request,) {
+    public function show(int $workerPayment, GetWorkerPaymentsRequest $request)
+    {
         /** @var Worker $currentWorker */
         $currentWorker = $request->user();
 
@@ -62,7 +61,8 @@ class WorkerPaymentController extends ApiController
         );
     }
 
-    public function payOutstanding(Worker $worker, Request $request,) {
+    public function payOutstanding(Worker $worker, Request $request)
+    {
         /** @var Worker $currentWorker */
         $currentWorker = $request->user();
 

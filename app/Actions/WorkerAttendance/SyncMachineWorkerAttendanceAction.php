@@ -6,9 +6,13 @@ use App\Actions\BaseAction;
 use App\Models\MachineAssignment;
 use App\Models\Worker;
 use App\Models\WorkerAttendance;
+use App\QueryFilters\AttendancePeriod;
+use App\Services\AttendanceAdvanceHistory;
 
 class SyncMachineWorkerAttendanceAction extends BaseAction
 {
+    public function __construct(private readonly AttendanceAdvanceHistory $advanceHistory) {}
+
     public function execute(
         MachineAssignment $assignment,
         mixed $startedAt,
@@ -21,12 +25,12 @@ class SyncMachineWorkerAttendanceAction extends BaseAction
             return null;
         }
 
-        $worker = $assignment->worker;
-        if (! $worker || (! $worker->isOperator() && ! $worker->isDriver())) {
+        $worker = AttendancePeriod::lockWorker($assignment->company_id, $assignment->worker_id);
+        if ($worker->trashed() || (! $worker->isOperator() && ! $worker->isDriver())) {
             return null;
         }
 
-        $attendance = $assignment->workerAttendance()->withTrashed()->first();
+        $attendance = $assignment->workerAttendance()->withTrashed()->lockForUpdate()->first();
 
         if ($startedAt === null) {
             if ($attendance && ! $attendance->trashed()) {
@@ -50,13 +54,17 @@ class SyncMachineWorkerAttendanceAction extends BaseAction
         ];
 
         if (! $attendance) {
-            return WorkerAttendance::create($values + [
+            $attendance = WorkerAttendance::create($values + [
                 'site_manager_id' => $actor?->isSiteManager() ? $actor->id : $assignment->site_manager_id,
                 'created_by' => $actor?->id ?? $assignment->site_manager_id,
                 'advance_payment' => $advancePayment ?? 0,
             ]);
+            $this->advanceHistory->record($attendance, $worker, $actor);
+
+            return $attendance;
         }
 
+        $oldValues = $attendance->getAttributes();
         if ($attendance->trashed()) {
             $attendance->restore();
         }
@@ -66,6 +74,7 @@ class SyncMachineWorkerAttendanceAction extends BaseAction
         }
 
         $attendance->update($values);
+        $this->advanceHistory->record($attendance, $worker, $actor, $oldValues);
 
         return $attendance->refresh();
     }
