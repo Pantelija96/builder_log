@@ -6384,3 +6384,11 @@ Response when locked with `APP_DEBUG=false`
 - Support nullable machine attribution and pending assignments. Refresh availability globally for the company.
 - Disable mutations on locked logs and keep reads enabled. Handle 403, 404, 409, 422 and known business 500 responses.
 - Verify shared cache refresh, empty 204 responses, streamed attachments and a second manager joining the current log.
+
+## BL-02 — Driver delivery notes
+
+- `POST /api/v1/delivery-notes` uses Sanctum authentication and requires an active driver. Send `date` (YYYY-MM-DD, Europe/Belgrade), `construction_site_id`, `supplier_id`, and `name` (max 150 characters). `description` is optional. Send JSON without files or multipart fields with `attachments[]` for JPG/JPEG, PNG, PDF, DOC/DOCX and XLS/XLSX files, up to 10 MiB each.
+- The site must be active and the site and supplier must belong to the driver's company. The server can create a shared log for today. A previous date requires an existing open log. Success is 200 with `success`, `message` and `data`. The data has the delivery note ID, shared `daily_log_id`, `creator` and `attachments`. Both `site_manager_id` and `site_manager` can be null. The server sets all attribution fields.
+- Errors include 401 for unauthenticated access, 403 for a disabled flag, an ineligible account or an inactive site, 404 for an inaccessible site, a cross-company supplier or a missing past log, 409 for a locked or deleted log slot, and 422 for invalid inputs or a future date.
+- Drivers see their own entries in global and nested GET lists and can download their own files even after locking. Use the existing nested PATCH with `supplier_id`, `name`, `reason` and the existing optional description and attachment fields to edit an owned note while the log is open. Driver DELETE remains forbidden.
+- Keep `DRIVER_DELIVERY_NOTES_ENABLED` off in production until compatibility is verified or a client fix is approved. The legacy PWA admin parser in `BuilderLogPWA/src/com/s2d2/builderlog/network/Session.js` dereferences `site_manager` without a null check and can fail to load the list. Android compatibility is unverified. Clients using the new POST must implement that call. Turning the flag off after use leaves existing null attribution visible to authorized readers.

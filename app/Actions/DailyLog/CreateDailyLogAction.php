@@ -12,6 +12,7 @@ use App\Models\DailyLog;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class CreateDailyLogAction extends BaseAction
@@ -63,10 +64,7 @@ class CreateDailyLogAction extends BaseAction
             abort_unless($site->company_id === $worker->company_id, 404);
             abort_unless($worker->constructionSites()->whereKey($site->id)->exists(), 403);
 
-            $dailyLog = DailyLog::withTrashed()
-                ->where('construction_site_id', $site->id)
-                ->whereDate('date', $date)
-                ->first();
+            $dailyLog = $this->sharedLog($site, $date)->first();
 
             if ($dailyLog === null) {
                 return $this->createLog($worker, $site, $date, $attachments)->refresh();
@@ -85,7 +83,42 @@ class CreateDailyLogAction extends BaseAction
         }, attempts: $attempts);
     }
 
-    private function createLog(Worker $worker, ConstructionSite $site, CarbonInterface $date, array $attachments): DailyLog
+    /** Resolve the shared log inside the transaction that creates the driver's delivery note. */
+    public function resolveForDriver(Worker $driver, int $siteId, CarbonInterface $date): DailyLog
+    {
+        $site = ConstructionSite::query()
+            ->where('company_id', $driver->company_id)
+            ->lockForUpdate()
+            ->findOrFail($siteId);
+        abort_unless($site->isActive(), 403, 'Construction site is inactive.');
+
+        $today = today(config('app.timezone'))->toDateString();
+        abort_if($date->toDateString() > $today, 422, 'Delivery notes cannot be created for a future date.');
+
+        $dailyLog = $this->sharedLog($site, $date)->lockForUpdate()->first();
+
+        if ($dailyLog === null) {
+            abort_unless($date->toDateString() === $today, 404, 'No daily log exists for this site and date.');
+
+            return $this->createLog($driver, $site, $date, [], joinManager: false);
+        }
+
+        abort_if($dailyLog->trashed(), 409, 'The daily log for this site and date is deleted.');
+        abort_unless($dailyLog->company_id === $driver->company_id, 404);
+        abort_if($dailyLog->isLocked(), 409, 'Daily log is locked.');
+
+        return $dailyLog;
+    }
+
+    /** @return Builder<DailyLog> */
+    private function sharedLog(ConstructionSite $site, CarbonInterface $date): Builder
+    {
+        return DailyLog::withTrashed()
+            ->where('construction_site_id', $site->id)
+            ->whereDate('date', $date);
+    }
+
+    private function createLog(Worker $worker, ConstructionSite $site, CarbonInterface $date, array $attachments, bool $joinManager = true): DailyLog
     {
         $dailyLog = DailyLog::create([
             'company_id' => $site->company_id,
@@ -93,7 +126,9 @@ class CreateDailyLogAction extends BaseAction
             'date' => $date->toDateString(),
         ]);
 
-        $this->join($dailyLog, $worker);
+        if ($joinManager) {
+            $this->join($dailyLog, $worker);
+        }
 
         if ($attachments !== []) {
             $this->uploadAttachmentsAction->execute(

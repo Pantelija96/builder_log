@@ -7,6 +7,7 @@ use App\Actions\Attachment\UploadAttachmentsAction;
 use App\Contracts\HasAttachments;
 use App\Models\Attachment;
 use App\Models\DailyLog;
+use App\Models\DeliveryNote;
 use App\Models\Expense;
 use App\Models\Worker;
 use App\Services\Storage\AttachmentStorageService;
@@ -74,6 +75,13 @@ class AttachmentService
 
         $dailyLog = $owner instanceof DailyLog ? $owner : $owner->dailyLog;
         abort_unless($dailyLog instanceof DailyLog, 404);
+
+        if ($owner instanceof DeliveryNote && $worker->isDriver()) {
+            $this->ensureCanRead($dailyLog, $worker);
+            abort_unless(! $writing && $owner->created_by === $worker->id, 403);
+
+            return;
+        }
 
         $this->ensureCanModify($dailyLog, $worker);
 

@@ -179,6 +179,7 @@ Route::prefix('v1')->group(function () {
             ->prefix('delivery-notes')
             ->group(function () {
                 Route::get('/', 'getAll');
+                Route::post('/', 'storeForDriver');
             });
 
         Route::controller(DeliveryNoteController::class)

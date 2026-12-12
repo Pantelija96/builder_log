@@ -26,7 +26,8 @@ class AttachmentStorageService
         );
     }
 
-    public function store(UploadedFile $file,): StoredAttachmentData {
+    public function store(UploadedFile $file): StoredAttachmentData
+    {
         $name = $file->hashName();
 
         $path = $this->storage->putFileAs(
@@ -43,13 +44,18 @@ class AttachmentStorageService
         );
     }
 
-    public function delete(Attachment $attachment,): void {
-        $this->storage->delete(
-            $attachment->path,
-        );
+    public function delete(Attachment $attachment): void
+    {
+        $this->deletePath($attachment->path);
     }
 
-    public function download(Attachment $attachment,): StreamedResponse {
+    public function deletePath(string $path): void
+    {
+        $this->storage->delete($path);
+    }
+
+    public function download(Attachment $attachment): StreamedResponse
+    {
         return Storage::disk(
             config('filesystems.attachments.disk')
         )->download(

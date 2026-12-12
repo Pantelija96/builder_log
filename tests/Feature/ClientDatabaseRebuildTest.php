@@ -185,7 +185,7 @@ class ClientDatabaseRebuildTest extends TestCase
         self::assertSame(1, $this->confirmedRebuild());
         self::assertStringContainsString('import construction_sites', $this->output);
         self::assertSame('0', $this->origin->query('SELECT COUNT(*) FROM companies')->fetchColumn());
-        self::assertSame('50', $this->origin->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+        self::assertSame((string) count(app(ClientDatabaseValidator::class)->reference()['migrations']), $this->origin->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
         self::assertSame(3, $reads);
     }
 

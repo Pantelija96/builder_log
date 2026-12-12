@@ -4,23 +4,25 @@ namespace App\Actions\Attachment;
 
 use App\Contracts\HasAttachments;
 use App\Exceptions\BusinessException;
-use App\Models\Model;
 use App\Models\Worker;
+use Closure;
+use Illuminate\Database\Eloquent\Model;
 
 class SynchronizeAttachmentsAction
 {
     public function __construct(
         private readonly UploadAttachmentsAction $uploadAttachmentsAction,
         private readonly DeleteAttachmentAction $deleteAttachmentAction,
-    ) {
-    }
+    ) {}
 
     public function execute(
-        HasAttachments&\Illuminate\Database\Eloquent\Model $attachable,
+        HasAttachments&Model $attachable,
         array $uploadedFiles,
         array $deleteAttachmentIds,
         Worker $worker,
         ?string $reason = null,
+        ?Closure $onStored = null,
+        bool $deferFileDeletion = false,
     ): void {
 
         if (! empty($deleteAttachmentIds)) {
@@ -44,6 +46,7 @@ class SynchronizeAttachmentsAction
                     attachment: $attachment,
                     worker: $worker,
                     reason: $reason ?? __('Updated parent entity'),
+                    deferFileDeletion: $deferFileDeletion,
                 );
 
             }
@@ -55,6 +58,7 @@ class SynchronizeAttachmentsAction
                 attachable: $attachable,
                 files: $uploadedFiles,
                 worker: $worker,
+                onStored: $onStored,
             );
 
         }

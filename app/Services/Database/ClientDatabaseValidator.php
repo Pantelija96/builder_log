@@ -71,6 +71,9 @@ class ClientDatabaseValidator
     {
         $expected = $reference['tables'];
         if ($source) {
+            if (($schema['delivery_notes']['columns']['site_manager_id'][1] ?? null) === 'NO') {
+                $expected['delivery_notes']['columns']['site_manager_id'][1] = 'NO';
+            }
             if (! isset($schema['daily_log_site_managers'])) {
                 if (! isset($schema['daily_logs']['columns']['site_manager_id'])) {
                     throw new RuntimeException('No source of daily log management relationships.');

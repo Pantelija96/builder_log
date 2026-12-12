@@ -2,13 +2,14 @@
 
 namespace App\Actions\Attachment;
 
+use App\Contracts\HasAttachments;
 use App\Enums\LogEvent;
 use App\Models\Attachment;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
 use App\Services\Storage\AttachmentStorageService;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
-use App\Contracts\HasAttachments;
 use Illuminate\Http\UploadedFile;
 
 class UploadAttachmentAction
@@ -16,12 +17,13 @@ class UploadAttachmentAction
     public function __construct(
         private readonly AttachmentStorageService $storage,
         private readonly LoggingService $logging,
-    ) {
-    }
+    ) {}
 
-    public function execute(HasAttachments&Model $attachable, UploadedFile $file, Worker $worker,): Attachment {
+    public function execute(HasAttachments&Model $attachable, UploadedFile $file, Worker $worker, ?Closure $onStored = null): Attachment
+    {
 
         $stored = $this->storage->store($file);
+        $onStored?->__invoke($stored->path);
 
         $attachment = $attachable
             ->attachments()

@@ -14,6 +14,7 @@ use App\Services\Logging\LoggingService;
 use App\Services\SiteTransactionNotificationService;
 use App\Traits\EnsuresDailyLogIsEditable;
 use App\Traits\EnsuresWorkerCanManageDailyLog;
+use Closure;
 
 class UpdateDeliveryNoteAction extends BaseAction
 {
@@ -24,8 +25,8 @@ class UpdateDeliveryNoteAction extends BaseAction
         private readonly LoggingService $logging,
         private readonly SiteTransactionNotificationService $siteNotifications,
         private readonly SynchronizeAttachmentsAction $synchronizeAttachmentsAction,
-    ) {
-    }
+        private readonly DeliveryNoteAttachmentTransaction $attachmentTransaction,
+    ) {}
 
     public function execute(
         DailyLog $dailyLog,
@@ -35,51 +36,67 @@ class UpdateDeliveryNoteAction extends BaseAction
         ?string $reason,
     ): DeliveryNote {
 
+        if ($currentWorker->isDriver()) {
+            $this->ensureCanRead($dailyLog, $currentWorker);
+            $this->ensureDailyLogChild($dailyLog, $deliveryNote);
+            abort_unless(config('delivery_notes.driver_enabled') && $currentWorker->is_active && $deliveryNote->created_by === $currentWorker->id, 403);
+
+            return $this->attachmentTransaction->execute(function (Closure $onStored) use ($dailyLog, $deliveryNote, $data, $currentWorker, $reason) {
+                $lockedLog = DailyLog::query()->lockForUpdate()->findOrFail($dailyLog->id);
+                abort_if($lockedLog->isLocked(), 409, 'Daily log is locked.');
+
+                $note = DeliveryNote::query()->lockForUpdate()->findOrFail($deliveryNote->id);
+                $this->ensureDailyLogChild($lockedLog, $note);
+                Supplier::query()->where('company_id', $lockedLog->company_id)->findOrFail($data->supplierId);
+
+                return $this->update($note, $data, $currentWorker, $reason, $onStored);
+            });
+        }
+
         $this->ensureCanModify($dailyLog, $currentWorker);
         $this->ensureDailyLogChild($dailyLog, $deliveryNote);
         $this->ensureEditable($dailyLog);
         Supplier::query()->where('company_id', $dailyLog->company_id)->findOrFail($data->supplierId);
 
-        return $this->transaction(function () use (
-            $deliveryNote,
-            $data,
-            $currentWorker,
-            $reason
-        ) {
+        return $this->transaction(fn () => $this->update($deliveryNote, $data, $currentWorker, $reason));
+    }
 
-            $oldValues = $deliveryNote->getRawOriginal();
+    private function update(DeliveryNote $deliveryNote, UpdateDeliveryNoteData $data, Worker $currentWorker, ?string $reason, ?Closure $onStored = null): DeliveryNote
+    {
+        $oldValues = $deliveryNote->getRawOriginal();
 
-            $deliveryNote->update([
-                'supplier_id' => $data->supplierId,
-                'name' => $data->name,
-                'description' => $data->description,
-            ]);
+        $deliveryNote->update([
+            'supplier_id' => $data->supplierId,
+            'name' => $data->name,
+            'description' => $data->description,
+        ]);
 
-            $this->synchronizeAttachmentsAction->execute(
-                attachable: $deliveryNote,
-                uploadedFiles: $data->attachments,
-                deleteAttachmentIds: $data->deleteAttachments,
-                worker: $currentWorker,
-                reason: $reason,
-            );
+        $this->synchronizeAttachmentsAction->execute(
+            attachable: $deliveryNote,
+            uploadedFiles: $data->attachments,
+            deleteAttachmentIds: $data->deleteAttachments,
+            worker: $currentWorker,
+            reason: $reason,
+            onStored: $onStored,
+            deferFileDeletion: $onStored !== null,
+        );
 
-            $this->logging->audit(
-                actor: $currentWorker,
-                subject: $deliveryNote,
-                event: LogEvent::DELIVERY_NOTE_UPDATED,
-                oldValues: $oldValues,
-                newValues: $deliveryNote->fresh()->getAttributes(),
-                reason: $reason,
-            );
+        $this->logging->audit(
+            actor: $currentWorker,
+            subject: $deliveryNote,
+            event: LogEvent::DELIVERY_NOTE_UPDATED,
+            oldValues: $oldValues,
+            newValues: $deliveryNote->fresh()->getAttributes(),
+            reason: $reason,
+        );
 
-            $this->siteNotifications->record($deliveryNote, $currentWorker, 'updated');
+        $this->siteNotifications->record($deliveryNote, $currentWorker, 'updated');
 
-            return $deliveryNote->fresh([
-                'supplier',
-                'creator',
-                'siteManager',
-                'attachments',
-            ]);
-        });
+        return $deliveryNote->fresh([
+            'supplier',
+            'creator',
+            'siteManager',
+            'attachments',
+        ]);
     }
 }

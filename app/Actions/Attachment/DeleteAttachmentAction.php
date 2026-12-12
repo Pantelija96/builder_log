@@ -8,17 +8,17 @@ use App\Models\Attachment;
 use App\Models\Worker;
 use App\Services\Logging\LoggingService;
 use App\Services\Storage\AttachmentStorageService;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class DeleteAttachmentAction
 {
     public function __construct(
         private readonly AttachmentStorageService $storage,
         private readonly LoggingService $logging,
-    ) {
-    }
+    ) {}
 
-    public function execute(Attachment $attachment, Worker $worker, string $reason,): void {
+    public function execute(Attachment $attachment, Worker $worker, string $reason, bool $deferFileDeletion = false): void
+    {
         if (
             $attachment->company_id !== $worker->company_id
         ) {
@@ -43,7 +43,11 @@ class DeleteAttachmentAction
             reason: $reason,
         );
 
-        $this->storage->delete($attachment);
+        if ($deferFileDeletion) {
+            DB::afterCommit(fn () => $this->storage->delete($attachment));
+        } else {
+            $this->storage->delete($attachment);
+        }
 
         $attachment->delete();
     }

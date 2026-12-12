@@ -46,3 +46,10 @@ Pre-migration reference is `443f69a`. The client-facing inventory is in [API_CLI
 - An administrator cannot choose managerial attribution on daily child creates whose contracts have no explicit manager field. No manager is inferred from the first participant.
 - Existing broad access patterns for organization directories such as `/companies`, and the project-wide role policy for standalone administrative records, were outside this migration’s scope.
 - The existing root redirect contract failures remain in ExampleTest and PwaRoutingTest.
+
+## BL-02 — Driver delivery notes
+
+- Added `POST /api/v1/delivery-notes` for active drivers. The same-company site must be active. No site assignment, truck log or DailyLog membership is required. The server reuses the open shared site/date log or creates today's log within the same transaction as the note. Site and DailyLog row locks serialize concurrent creation and locking.
+- Driver-created notes store the real driver in `created_by` and leave `site_manager_id` null. A later manager selection joins the same log without reattributing existing notes. The migration preserves the existing foreign key and indexes. Rollback refuses to make the field required while any null values exist, including soft-deleted notes.
+- Drivers can list only their own notes and download their own attachments after the log is locked. They can update their own notes on open logs through the existing PATCH. Delivery note deletion remains forbidden to drivers. Legacy manager and admin request contracts are unchanged.
+- Create and update use the BL-01 notification service. `DRIVER_DELIVERY_NOTES_ENABLED` defaults to false and gates driver writes. Existing notes and ownership checks remain in effect when the flag is off. See the client migration notes before enabling.

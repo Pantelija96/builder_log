@@ -104,7 +104,7 @@ class ClientDatabaseTransferTest extends TestCase
         self::assertSame(['41', '101', '2026-10-12 05:03:07', '2026-10-12 05:03:07'], $this->target->query('SELECT daily_log_id,site_manager_id,created_at,updated_at FROM daily_log_site_managers')->fetch(PDO::FETCH_NUM));
         self::assertSame(['45.1234567', '-19.9876543'], $this->target->query('SELECT latitude,longitude FROM construction_sites WHERE id=71')->fetch(PDO::FETCH_NUM));
         self::assertSame(['18446744073709550000', '999', null, 'null'], $this->target->query('SELECT id,auditable_id,old_values,new_values FROM audit_logs')->fetch(PDO::FETCH_NUM));
-        self::assertSame('50', $this->target->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+        self::assertSame((string) count(app(ClientDatabaseValidator::class)->reference()['migrations']), $this->target->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
         self::assertSame('101', $this->source->query('SELECT site_manager_id FROM daily_logs')->fetchColumn());
     }
 
@@ -187,7 +187,7 @@ class ClientDatabaseTransferTest extends TestCase
         self::assertStringContainsString('Failure at import construction_sites', $this->restoreOutput);
         self::assertStringNotContainsString('test-hash', $this->restoreOutput);
         self::assertStringNotContainsString('INSERT INTO', $this->restoreOutput);
-        self::assertSame('50', $this->target->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+        self::assertSame((string) count(app(ClientDatabaseValidator::class)->reference()['migrations']), $this->target->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
         self::assertSame('0', $this->target->query('SELECT COUNT(*) FROM companies')->fetchColumn());
         self::assertSame('0', $this->target->query('SELECT COUNT(*) FROM workers')->fetchColumn());
     }
