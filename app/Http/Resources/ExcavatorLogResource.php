@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\WorkHoursCalculationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -21,7 +22,7 @@ class ExcavatorLogResource extends JsonResource
             'site_manager_finished_at' => $this->site_manager_finished_at,
             'operator_started_at' => $this->operator_started_at,
             'operator_finished_at' => $this->operator_finished_at,
-            'work_hours' => $this->work_hours,
+            'work_hours' => number_format(app(WorkHoursCalculationService::class)->excavatorHours($this->resource), 2, '.', ''),
             'start_work_hours' => $this->start_work_hours,
             'finish_work_hours' => $this->finish_work_hours,
             'fuel_added' => $this->fuel_added,

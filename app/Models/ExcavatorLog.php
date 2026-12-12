@@ -2,17 +2,17 @@
 
 namespace App\Models;
 
+use App\Traits\Loggable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use App\Traits\Loggable;
 
 class ExcavatorLog extends Model
 {
     use HasFactory;
-    use SoftDeletes;
     use Loggable;
+    use SoftDeletes;
 
     protected $fillable = [
         'machine_assignment_id',
@@ -21,6 +21,7 @@ class ExcavatorLog extends Model
 
         'site_manager_started_at',
         'site_manager_finished_at',
+        'manager_finish_confirmed',
 
         'operator_started_at',
         'operator_finished_at',
@@ -36,9 +37,12 @@ class ExcavatorLog extends Model
         'note_operator',
     ];
 
+    protected $hidden = ['manager_finish_confirmed'];
+
     protected function casts(): array
     {
         return [
+            'manager_finish_confirmed' => 'boolean',
             'site_manager_started_at' => 'datetime',
             'site_manager_finished_at' => 'datetime',
 

@@ -71,6 +71,11 @@ class ClientDatabaseValidator
     {
         $expected = $reference['tables'];
         if ($source) {
+            foreach (['excavator_logs', 'worker_attendances'] as $table) {
+                if (! isset($schema[$table]['columns']['manager_finish_confirmed'])) {
+                    unset($expected[$table]['columns']['manager_finish_confirmed']);
+                }
+            }
             if (($schema['delivery_notes']['columns']['site_manager_id'][1] ?? null) === 'NO') {
                 $expected['delivery_notes']['columns']['site_manager_id'][1] = 'NO';
             }

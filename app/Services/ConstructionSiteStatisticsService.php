@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 
 class ConstructionSiteStatisticsService
 {
+    public function __construct(private readonly WorkHoursCalculationService $workHours) {}
+
     public function get(
         ConstructionSite $constructionSite,
         Carbon $dateFrom,
@@ -71,16 +73,15 @@ class ConstructionSiteStatisticsService
         Carbon $dateFrom,
         Carbon $dateTo,
     ): float {
-        $minutes = WorkerAttendance::query()
+        $hours = WorkerAttendance::query()
             ->where('company_id', $constructionSite->company_id)
             ->where('construction_site_id', $constructionSite->id)
             ->whereDate('date', '>=', $dateFrom)
             ->whereDate('date', '<=', $dateTo)
-            ->whereNotNull('started_at')
-            ->whereNotNull('finished_at')
-            ->sum(DB::raw($this->durationInMinutes()));
+            ->lazyById()
+            ->sum(fn (WorkerAttendance $attendance) => $this->workHours->confirmedAttendanceHours($attendance) ?? 0.0);
 
-        return round($minutes / 60, 2);
+        return round($hours, 2);
     }
 
     private function getTotalSubcontractorHours(
@@ -127,7 +128,8 @@ class ConstructionSiteStatisticsService
                             ->whereDate('date', '<=', $dateTo);
                     }
                 )
-                ->sum('work_hours'),
+                ->lazyById()
+                ->sum($this->workHours->excavatorHours(...)),
             2
         );
     }

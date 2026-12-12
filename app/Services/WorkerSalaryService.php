@@ -10,7 +10,7 @@ use App\QueryFilters\WorkerAttendanceFilter;
 
 class WorkerSalaryService
 {
-    private const DEFAULT_WORK_HOURS = 8;
+    public function __construct(private readonly WorkHoursCalculationService $workHours) {}
 
     public function getBalance(
         Worker $worker,
@@ -494,23 +494,12 @@ class WorkerSalaryService
 
             $advances += $advance;
 
-            $isEstimated =
-                $attendance->finished_at === null;
+            $confirmedHours = $this->workHours->confirmedAttendanceHours($attendance);
+            $isEstimated = $confirmedHours === null;
+            $workedHours = $confirmedHours ?? 0.0;
 
             if ($isEstimated) {
-                $workedHours =
-                    self::DEFAULT_WORK_HOURS;
-
                 $estimatedAttendances++;
-            } else {
-                $workedMinutes =
-                    $attendance->started_at
-                        ->diffInMinutes(
-                            $attendance->finished_at
-                        );
-
-                $workedHours =
-                    $workedMinutes / 60;
             }
 
             $workedHoursTotal +=

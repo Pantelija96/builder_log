@@ -15,6 +15,7 @@ class SyncMachineWorkerAttendanceAction extends BaseAction
         mixed $finishedAt,
         ?float $advancePayment = null,
         ?Worker $actor = null,
+        bool $finishConfirmed = true,
     ): ?WorkerAttendance {
         if ($assignment->daily_log_id === null || $assignment->site_manager_id === null) {
             return null;
@@ -44,6 +45,7 @@ class SyncMachineWorkerAttendanceAction extends BaseAction
             'date' => $assignment->date,
             'started_at' => $startedAt,
             'finished_at' => $finishedAt,
+            'manager_finish_confirmed' => $finishConfirmed && $finishedAt !== null,
             'hourly_rate' => $worker->hourly_rate,
         ];
 

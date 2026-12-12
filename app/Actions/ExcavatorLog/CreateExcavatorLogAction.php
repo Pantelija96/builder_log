@@ -117,6 +117,7 @@ class CreateExcavatorLogAction extends BaseAction
                 $excavatorLog->update([
                     'site_manager_started_at' => $startedAt,
                     'site_manager_finished_at' => $finishedAt,
+                    'manager_finish_confirmed' => $finishedAt !== null,
                     'note_site_manager' => $data->noteSiteManager,
                 ]);
 
@@ -189,6 +190,7 @@ class CreateExcavatorLogAction extends BaseAction
 
                 'site_manager_started_at' => $startedAt,
                 'site_manager_finished_at' => $finishedAt,
+                'manager_finish_confirmed' => $finishedAt !== null,
 
                 'operator_started_at' => null,
                 'operator_finished_at' => null,

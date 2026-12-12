@@ -14,6 +14,7 @@ use App\QueryFilters\MachinePeriod;
 use App\Services\Logging\LoggingService;
 use App\Services\NotificationService;
 use App\Services\WorkerPushNotificationService;
+use App\Services\WorkHoursCalculationService;
 use App\Traits\ManagesMachineAssignments;
 use Illuminate\Support\Facades\Log;
 
@@ -24,6 +25,7 @@ class UpdateExcavatorLogAction extends BaseAction
     public function __construct(
         private readonly LoggingService $logging,
         private readonly SyncMachineWorkerAttendanceAction $syncMachineWorkerAttendanceAction,
+        private readonly WorkHoursCalculationService $workHours,
         private readonly NotificationService $notifications,
         private readonly WorkerPushNotificationService $pushNotifications,
     ) {}
@@ -90,6 +92,7 @@ class UpdateExcavatorLogAction extends BaseAction
                 $data->providedFields,
                 true,
             )) {
+                $values['manager_finish_confirmed'] = $data->siteManagerFinishedAt !== null;
                 $values['site_manager_finished_at'] =
                     $data->siteManagerFinishedAt?->copy()->setTimezone(config('app.timezone'));
             }
@@ -110,15 +113,6 @@ class UpdateExcavatorLogAction extends BaseAction
             )) {
                 $values['operator_finished_at'] =
                     $data->operatorFinishedAt;
-            }
-
-            if (in_array(
-                'work_hours',
-                $data->providedFields,
-                true,
-            )) {
-                $values['work_hours'] =
-                    $data->workHours;
             }
 
             if (in_array(
@@ -261,9 +255,10 @@ class UpdateExcavatorLogAction extends BaseAction
                 );
             }
 
-            $excavatorLog->update(
-                $values
-            );
+            $excavatorLog->fill($values);
+            $excavatorLog->work_hours = $this->workHours->excavatorHours($excavatorLog);
+            $excavatorLog->save();
+            $this->workHours->recordExcavatorReading($excavatorLog, $assignment);
 
             $this->logging->activity(
                 actor: $currentWorker,
@@ -310,6 +305,7 @@ class UpdateExcavatorLogAction extends BaseAction
                         ? $data->advancePayment
                         : null,
                     actor: $currentWorker,
+                    finishConfirmed: (bool) $excavatorLog->manager_finish_confirmed,
                 );
             }
 

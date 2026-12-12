@@ -24,15 +24,19 @@ class WorkerAttendance extends Model
         'date',
         'started_at',
         'finished_at',
+        'manager_finish_confirmed',
         'advance_payment',
         'created_by',
         'hourly_rate',
         'machine_assignment_id',
     ];
 
+    protected $hidden = ['manager_finish_confirmed'];
+
     protected function casts(): array
     {
         return [
+            'manager_finish_confirmed' => 'boolean',
             'date' => 'date',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',

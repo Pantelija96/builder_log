@@ -82,13 +82,18 @@ class ClientDatabaseTransferTest extends TestCase
 
     public function test_legacy_snapshot_restores_values_defaults_and_historical_exceptions(): void
     {
-        $this->source->exec('ALTER TABLE workers DROP COLUMN display_order;
+        $this->source->exec("ALTER TABLE workers DROP COLUMN display_order;
+            ALTER TABLE excavator_logs DROP COLUMN manager_finish_confirmed;
+            ALTER TABLE worker_attendances DROP COLUMN manager_finish_confirmed;
+            INSERT INTO worker_attendances
+              (id,company_id,daily_log_id,worker_id,site_manager_id,construction_site_id,created_by,date,started_at,finished_at)
+              VALUES (31,91,41,101,101,71,101,'2026-10-12','2026-10-12 08:00:00','2026-10-12 12:30:00');
             ALTER TABLE daily_logs ADD COLUMN site_manager_id BIGINT UNSIGNED NULL;
             UPDATE daily_logs SET site_manager_id=101;
             ALTER TABLE daily_logs MODIFY COLUMN site_manager_id BIGINT UNSIGNED NOT NULL,
                 ADD CONSTRAINT daily_logs_site_manager_id_foreign FOREIGN KEY (site_manager_id)
                 REFERENCES workers(id) ON UPDATE CASCADE ON DELETE RESTRICT;
-            DROP TABLE daily_log_site_managers');
+            DROP TABLE daily_log_site_managers");
         $default = DB::getDefaultConnection();
         $id = $this->export();
 
@@ -105,6 +110,7 @@ class ClientDatabaseTransferTest extends TestCase
         self::assertSame(['45.1234567', '-19.9876543'], $this->target->query('SELECT latitude,longitude FROM construction_sites WHERE id=71')->fetch(PDO::FETCH_NUM));
         self::assertSame(['18446744073709550000', '999', null, 'null'], $this->target->query('SELECT id,auditable_id,old_values,new_values FROM audit_logs')->fetch(PDO::FETCH_NUM));
         self::assertSame((string) count(app(ClientDatabaseValidator::class)->reference()['migrations']), $this->target->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+        self::assertSame(['2026-10-12 12:30:00', null], $this->target->query('SELECT finished_at,manager_finish_confirmed FROM worker_attendances WHERE id=31')->fetch(PDO::FETCH_NUM));
         self::assertSame('101', $this->source->query('SELECT site_manager_id FROM daily_logs')->fetchColumn());
     }
 

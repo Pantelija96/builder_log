@@ -158,14 +158,14 @@ class WorkerIntervalTest extends TestCase
             'four hours' => [[['08:00', '12:00']], 4],
             'eight split hours' => [[['08:00', '12:00'], ['12:00', '16:00']], 8],
             'nine split hours' => [[['08:00', '12:00'], ['12:00', '17:00']], 9],
-            'open at eight' => [[['08:00', null]], 8],
-            'open at fifteen' => [[['15:00', null]], 8],
-            'closed and open' => [[['08:00', '12:00'], ['12:00', null]], 12],
+            'open at eight' => [[['08:00', null]], 0],
+            'open at fifteen' => [[['15:00', null]], 0],
+            'closed and open' => [[['08:00', '12:00'], ['12:00', null]], 4],
         ];
     }
 
     #[DataProvider('salaryPeriods')]
-    public function test_salary_uses_actual_duration_or_eight_hours_and_reports_split_attribution(array $periods, int $hours): void
+    public function test_salary_uses_confirmed_duration_and_reports_split_attribution(array $periods, int $hours): void
     {
         [$a, $b, $manager, $worker] = $this->fixture();
         foreach ($periods as $i => [$start, $finish]) {

@@ -36,6 +36,10 @@ class UpdateWorkerAttendanceAction extends BaseAction
             $oldValues = $workerAttendance->getAttributes();
             $updateData = $data->toUpdateArray();
 
+            if ($workerAttendance->machine_assignment_id !== null && array_key_exists('finished_at', $updateData)) {
+                $updateData['manager_finish_confirmed'] = $data->finishedAt !== null;
+            }
+
             if (array_key_exists('started_at', $updateData) || array_key_exists('finished_at', $updateData)) {
                 $start = AttendancePeriod::local($data->startedAt ?? $workerAttendance->started_at);
                 if (array_key_exists('started_at', $updateData) && $workerAttendance->machine_assignment_id === null
